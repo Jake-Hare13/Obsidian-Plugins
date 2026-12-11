@@ -11,9 +11,9 @@ A Notepad++-style tabbed scratchpad that lives in Obsidian's sidebar. Tabs survi
 - [Updating](#updating)
 - [Getting started](#getting-started)
 - [Using the notepad](#using-the-notepad)
+- [Notepad++ tools](#notepad-tools)
 - [Split view](#split-view)
 - [Opening files from Obsidian](#opening-files-from-obsidian)
-- [Mobile, sync and non-Markdown files](#mobile-sync-and-non-markdown-files)
 - [Settings](#settings)
 - [Keyboard shortcuts](#keyboard-shortcuts)
 - [Where your data lives](#where-your-data-lives)
@@ -31,8 +31,8 @@ A Notepad++-style tabbed scratchpad that lives in Obsidian's sidebar. Tabs survi
 - **Notes directory panel** listing every saved note with its language, size, line count and when it was last changed.
 - **Source / Reading toggle** that renders Markdown tabs with Obsidian's own renderer.
 - **Copy reference**: copies a `[[link]]` to the tab's file, ready to paste into any note.
-- **Append to today's daily note**: sends a tab, or just the selected text, to your daily note, under a heading you choose.
 - **Open files from Obsidian in the notepad**, or in Notepad++, VS Code, Sublime Text or your system's default app.
+- **Notepad++ tools**: highlight words in five colours, bookmarks, compare two tabs, find in all tabs, line operations (sort, dedupe, trim, join), case conversion, JSON/XML/SQL formatting, Base64/URL encoding, go to line, follow mode for logs, CRLF/LF line endings, word completion and a minimap.
 - A full code editor: multi-cursor, rectangular selection, find and replace (with match case, whole word and regex), folding, bracket matching, and per-tab undo history.
 
 ## Installation
@@ -100,6 +100,7 @@ From left to right:
 | Download | Save a copy to your computer, with the real extension (desktop only) |
 | Copy all | Copy the whole tab to the clipboard |
 | Copy reference | Copy a `[[link]]` to the tab's file for use in other notes |
+| Tools | Lines, case, formatting, highlighting, bookmarks, compare and more (see [Notepad++ tools](#notepad-tools)) |
 | Word wrap | Toggle wrapping of long lines |
 | Split view | Show two tabs at once (`Ctrl/Cmd+\`) |
 | Find | Open or close the find and replace bar (`Ctrl/Cmd+F`) |
@@ -177,40 +178,114 @@ Click the language in the status bar and type to filter. The **Log** language hi
 
 If the tab hasn't been saved yet, you'll be asked to save it first, because a link needs a file to point at. Copy reference is also in the tab's right-click menu and the notes directory menu.
 
+## Notepad++ tools
+
+Open them from the **Tools** button (wrench) in the toolbar, by right-clicking in the editor, or from the command palette. Most also have the same shortcut as in Notepad++.
+
+![Tools menu](docs/images/tools-menu.png)
+
+### Highlight all occurrences (style tokens)
+
+Like Notepad++'s *Style All Occurrences of Token*, you can paint up to five words or phrases in five colours. Every occurrence in the tab is highlighted, so patterns jump out of logs, queries and configs.
+
+![Five highlight styles on a log file](docs/images/highlight-dark.png)
+
+**How to use it:**
+
+- **Highlight:** put the cursor on a word, or select a phrase, and press **Alt+1** to **Alt+5**. You can also right-click and pick a colour.
+- **Matching:** a single word matches whole words only and ignores case. A selected phrase (like `user=jdoe`) matches exactly where it appears.
+- **Moving a word:** highlighting a word again with another number moves it to that colour.
+- **Clearing:** *Clear highlight of this word* removes one; **Alt+0** clears them all.
+- **Jumping:** *Tools → Highlight → Next / Previous highlighted* moves between highlighted words.
+- **Saved with the tab:** highlights come back after a restart.
+
+The right-click menu shows what each colour is highlighting and how many matches it has:
+
+![Highlight menu](docs/images/highlight-menu.png)
+
+The colours (turquoise, orange, yellow, purple, green) match Notepad++'s defaults and stay readable in every colour scheme. Here they are in Notepad++ classic and Monokai:
+
+![Highlights in light and Monokai schemes](docs/images/highlight-light-and-monokai.png)
+
+Separately, selecting any text also faintly highlights its other occurrences automatically, like Notepad++'s *Smart Highlighting*.
+
+### Bookmarks
+
+- **Ctrl/Cmd+F2** (or clicking the gutter left of the line numbers) toggles a bookmark. **F2 / Shift+F2** jump to the next / previous bookmark.
+- *Tools → Bookmarks* can bookmark every line matching the find text, copy the bookmarked lines, delete them, or delete every line *without* a bookmark. That's handy for pulling just the ERROR lines out of a log.
+- Bookmarks move with your edits and are saved with the tab. The screenshot above shows two bookmarked ERROR lines.
+
+### Compare two tabs
+
+![Comparing two config files](docs/images/compare.png)
+
+*Tools → Compare with…* opens the chosen tab in split view and highlights the differences. If you're already in split view, use *Compare the two panes*.
+
+- **Lines:** removed lines are red in the first pane and added lines green in the second. Changed lines are amber, with the exact characters that differ shaded more strongly.
+- **Navigation:** the bar above shows the number of differences and lines changed. **↑ / ↓** jump between differences in both panes.
+- **Live:** it updates as you edit. **×** stops comparing.
+
+### Find in all tabs
+
+![Find in all tabs](docs/images/find-all.png)
+
+**Ctrl/Cmd+Shift+F**, or *Tools → Find in all tabs*, searches every open tab at once, with match case, whole word and regex options. Results are grouped by tab; click one to jump to it. It starts with your selection or the find bar's text.
+
+### Lines, case, formatting and encoding
+
+![Line operations](docs/images/tools-lines.png)
+
+| Tool | Notes |
+| --- | --- |
+| Sort A → Z / Z → A / by length, reverse | Natural order: `web-2` comes before `web-10` |
+| Remove duplicate lines, remove empty lines | Keeps the first occurrence |
+| Trim trailing / leading spaces | |
+| Join lines | **Ctrl/Cmd+J** |
+| Duplicate line | **Ctrl/Cmd+D** |
+| Indentation → spaces / → tabs | Uses your tab size |
+| UPPERCASE / lowercase / Title / Sentence / iNVERT case | **Ctrl/Cmd+Shift+U** / **Ctrl/Cmd+U**; works on the selection or the word at the cursor |
+| Format document | **Shift+Alt+F**. JSON, XML, HTML and SQL (standard, PL/SQL, PostgreSQL, MySQL; keywords uppercased). Uses your indent settings |
+| Minify | JSON and XML |
+| Base64 encode / decode, URL encode / decode | UTF-8 safe |
+
+Line tools apply to the selected lines, or the whole tab when nothing is selected. Formatting and encoding apply to the selection, or the whole tab. Invalid JSON reports the line and column of the problem.
+
+### Go to line
+
+**Ctrl/Cmd+G**, or click the *Ln, Col* position in the status bar. Enter a line number, or `line:column` such as `120:5`.
+
+### Follow mode (tail -f)
+
+![Follow mode](docs/images/follow.png)
+
+For a tab linked to a log file, *Tools → Follow file changes* makes it read-only. Whenever the file changes on disk, the tab reloads and scrolls to the end, like Notepad++'s *Monitoring* or `tail -f`. The status bar shows **Following**; click it to stop.
+
+### Line endings
+
+The status bar shows whether the tab uses **LF** or **CRLF** line endings, and keeps a file's own endings when saving it. Windows files stay CRLF. Click the indicator to convert. New tabs use *Line endings for new tabs* from the settings.
+
+### Word completion and minimap
+
+![Word completion](docs/images/completion.png)
+
+- **Word completion** suggests words already in the tab as you type, or press **Ctrl+Space**. Turn it off in the settings or the Tools menu.
+- **Minimap** shows a zoomed-out overview on the right edge. It's off by default and works best in a wide pane.
+
 ## Split view
 
 ![Split view, stacked](docs/images/split-view.png)
 
-Click **Split view** in the toolbar, or press `Ctrl/Cmd+\`, to show a second tab under the first. Each half shows its own tab, and the half you're working in is marked with an accent bar on its header. The toolbar, status bar and shortcuts act on that half.
+Click **Split view** in the toolbar, or press `Ctrl/Cmd+\`, to show a second tab under the first. Each half has its own tab:
 
-**Choosing what each half shows:**
-
-- **Pane header**: click a half's header (the tab name with ▾) and pick any tab. Picking the tab that's in the other half **swaps** the two.
-- **Drag** a tab from the tab bar onto either half.
-- **Alt-click** a tab to open it in the other half.
-- **Right-click** a tab and choose **Show in other pane**, or **Swap panes** for the tab you're on.
-- **Plain click** on a tab opens it in the half you're working in. If that tab is already showing in the other half, the other half becomes the active one instead.
-
-**Resizing and closing:**
-
-- Drag the divider between the halves to resize them.
-- The **×** in a half's header closes that half; its tab stays open in the tab bar. Clicking **Split view** again also closes the split.
-- **More (…) → Split side by side** puts the halves next to each other. This works well when the notepad is in a wide pane.
+- **Switching halves**: click into a half to make it the active one. The toolbar, status bar and shortcuts act on the half you're working in, and its header is marked with an accent bar.
+- **Tabs**: clicking a tab opens it in the active half. If that tab is already showing in the other half, the other half becomes active instead. A tab's right-click menu also has **Show in other pane**.
+- **Resizing**: drag the divider between the halves.
+- **Closing**: the **×** in a half's header closes that half; its tab stays open in the tab bar. Clicking **Split view** again also closes the split.
+- **Side by side**: choose **More (…) → Split side by side**. This works well when the notepad is in a wide pane.
 
 ![Split view, side by side](docs/images/split-side-by-side.png)
 
 The split, its size and its direction are remembered across restarts.
-
-### Append to today's daily note
-
-Right-click a tab, or use **More (…)**, and choose **Append to today's daily note**. You can also run the command from the palette and give it a hotkey.
-
-- **What gets appended:** the selected text if anything is selected, otherwise the whole tab.
-- **Format:** code is wrapped in a code block for its language. A line like `**14:05** · [[deploy.sh]]` goes above it, with a link if the tab is saved.
-- **Where it goes:** to the end of the note, or under a heading you set (e.g. `## Notepad`). The heading is created if it's missing.
-- **Which note:** today's note, created from your template if it doesn't exist yet. The date format, folder and template come from the **Daily notes** core plugin, or from **Periodic Notes** if you use that.
-
-Configure it under *Settings → Notepad Sidebar → Daily note*.
 
 ## Opening files from Obsidian
 
@@ -237,31 +312,6 @@ Two toggles control which files are redirected: **Text and code files** and **No
 
 The Notepad++, VS Code and Sublime Text options look for the app in its standard install locations. If yours is installed somewhere else, use **Custom command**.
 
-## Mobile, sync and non-Markdown files
-
-Obsidian treats files that aren't Markdown notes (`.txt`, `.sh`, `.sql`, `.log`…) differently from notes, in two ways:
-
-| Setting | Where | If it's off |
-| --- | --- | --- |
-| **Detect all file extensions** | *Settings → Files and links*, on **each device** | The file explorer hides these files. They exist, but you can't see them. |
-| **Other file types** | *Settings → Sync → Selective sync*, on **each device** (Obsidian Sync only) | These files are never copied to your other devices. |
-
-So a `.txt` saved on your computer can look missing on your phone: either it never synced, or the phone's file explorer is hiding it. iCloud, Git and other sync tools copy every file, so with those only the first setting matters.
-
-The plugin checks both settings for you:
-
-- **Plugin settings → Non-Markdown files** shows whether each one is on, with buttons to turn on file detection and to open Sync settings.
-- **The save dialog** warns you when you pick a non-Markdown format that would be hidden or not synced, and offers to save as a note instead.
-- **The notes directory** shows a banner when files in the folder are affected.
-
-![Non-Markdown files banner](docs/images/nonmarkdown-banner.png)
-
-**The simplest fix is to save as an Obsidian note (`.md`).** Notes always sync and show up everywhere, and code is kept in a fenced code block with highlighting. To make that the default, set *Save format* to *Markdown note*. To switch an existing file, right-click its tab or its row in the notes directory and choose **Convert to Obsidian note (.md)**. This creates the `.md` note, using the tab's language for the code block, points open tabs at it, and lets you keep or trash the original.
-
-You can turn these warnings off with *Show tips about non-Markdown files*.
-
-![Non-Markdown files settings](docs/images/settings-nonmarkdown.png)
-
 ## Settings
 
 ![Settings](docs/images/settings.png)
@@ -278,14 +328,13 @@ You can turn these warnings off with *Show tips about non-Markdown files*.
 | Tab size / Indent with tabs | 4 / Off | |
 | Default language | Plain text | Syntax used for new tabs |
 | Status bar | On | |
+| Word completion | On | Suggest words from the tab as you type |
+| Minimap | Off | |
+| Line endings for new tabs | LF | Opened files keep their own |
 | Open files with | Notepad Sidebar | See [Opening files from Obsidian](#opening-files-from-obsidian) |
 | Text and code files / Notes in the notes folder | On / On | Which files are redirected |
 | Notes folder | `Notepad` | Where tabs are saved. **Changing it renames the folder in your vault** and updates links; if a folder with the new name already exists, new saves go there instead |
-| Append under heading | *(end of note)* | Heading that daily-note appends go under, e.g. `## Notepad` |
-| Add a time and title line / Time format | On / `HH:mm` | The line above each appended block |
-| Open the daily note after appending | Off | |
 | Save format | Markdown note | Default format offered in the save dialog |
-| Show tips about non-Markdown files | On | Warnings when `.txt`/`.sh`… files would be hidden or not synced. See [Mobile, sync and non-Markdown files](#mobile-sync-and-non-markdown-files) |
 | Auto-save linked files | Off | Keep writing changes to a tab's file automatically after its first save |
 | Confirm before closing unsaved tabs | On | |
 | New tab name | `new` | Prefix for new tabs: `new 1`, `new 2`… |
@@ -309,6 +358,16 @@ These apply while the notepad is focused. Everywhere else, Obsidian's own hotkey
 | `Ctrl/Cmd+O` | Open a vault file in the notepad |
 | `Ctrl/Cmd+E` | Toggle Source / Reading (Markdown tabs) |
 | `Ctrl/Cmd+\` | Toggle split view |
+| `Alt+1` … `Alt+5` | Highlight the word or selection in style 1–5 |
+| `Alt+0` | Clear all highlights |
+| `Ctrl/Cmd+F2` / `F2` / `Shift+F2` | Toggle bookmark / next / previous |
+| `Ctrl/Cmd+G` | Go to line |
+| `Ctrl/Cmd+Shift+F` | Find in all tabs |
+| `Ctrl/Cmd+D` | Duplicate line |
+| `Ctrl/Cmd+J` | Join lines |
+| `Ctrl/Cmd+Shift+U` / `Ctrl/Cmd+U` | UPPERCASE / lowercase |
+| `Shift+Alt+F` | Format document (JSON, XML, HTML, SQL) |
+| `Ctrl+Space` | Word completion |
 | `Ctrl/Cmd+F`, `Ctrl/Cmd+H` | Find and replace |
 | `Enter` / `Shift+Enter` (in find) | Next / previous match |
 | `Alt+Enter` (in find) | Select all matches |
@@ -333,7 +392,6 @@ Search for "Notepad Sidebar" in the command palette. You can assign your own hot
 - Open current file in notepad
 - Send selection to new notepad tab (also in the editor's right-click menu)
 - Save current tab to notes folder / Save current tab as…
-- Append current tab (or selection) to today's daily note
 - Close current tab
 - Toggle split view
 - Next tab / Previous tab
@@ -367,6 +425,13 @@ src/
 ├── main.ts          Plugin entry: session model, persistence, commands, file I/O
 ├── view.ts          The sidebar view: tabs, split panes, editor, toolbar, status bar, reading view
 ├── search-panel.ts  The find and replace bar
+├── edit-tools.ts    Line operations, case, JSON/XML formatting, encoders
+├── style-tokens.ts  Highlight all occurrences (styles 1–5)
+├── bookmarks.ts     Line bookmarks
+├── compare.ts       Compare two tabs (diff decorations)
+├── find-all.ts      Find in all tabs
+├── daily-note.ts    Append to today's daily note
+├── compat.ts        Checks for hidden or unsynced non-Markdown files
 ├── files-panel.ts   Notes directory panel
 ├── open-router.ts   "Open files with": file explorer, link and external-app handling
 ├── modals.ts        Save dialog, prompts, file and language pickers
@@ -382,14 +447,17 @@ The CodeMirror 6 core is provided by Obsidian at runtime (marked `external` in `
 
 ## Publishing a release
 
-Releases are built by GitHub Actions (`.github/workflows/release-notepad-sidebar.yml` at the repository root). To publish one:
+Releases are built by GitHub Actions (`.github/workflows/release-notepad-sidebar.yml` at the repository root):
 
-1. Bump the version in `manifest.json`, `package.json` and `versions.json`, e.g. `1.2.2`.
-2. Merge that change into `main`.
+1. Bump `version` in `manifest.json`, `package.json` and `versions.json`, e.g. `1.2.1`, and commit.
+2. Push a tag named `notepad-sidebar-<version>`:
 
-When `manifest.json` changes on `main`, the workflow builds the plugin and publishes a release tagged `notepad-sidebar-<version>`. The release has `main.js`, `manifest.json` and `styles.css` attached individually, plus `notepad-sidebar-<version>.zip` containing the same three files. If a release for that version already exists, nothing happens.
+   ```bash
+   git tag notepad-sidebar-1.2.1
+   git push origin notepad-sidebar-1.2.1
+   ```
 
-You can also run it by hand: **Actions → Release Notepad Sidebar → Run workflow**.
+3. The workflow checks that the tag matches `manifest.json`, builds the plugin and publishes a release with `main.js`, `manifest.json`, `styles.css` and `notepad-sidebar-<version>.zip` attached.
 
 ## Troubleshooting
 
@@ -398,9 +466,6 @@ Check that the three files sit directly inside `.obsidian/plugins/notepad-sideba
 
 **"Failed to load plugin …" naming a different plugin.**
 The message names the plugin that failed. This plugin's ID is `notepad-sidebar`. Other errors usually come from an older, unrelated plugin.
-
-**My `.txt` / `.sh` files don't show up on my phone.**
-Usually Obsidian Sync's *Other file types* is off, so they never synced, or *Detect all file extensions* is off on the phone, so they're hidden. Both are explained in [Mobile, sync and non-Markdown files](#mobile-sync-and-non-markdown-files). The plugin's settings show the status of both, or you can convert the files to `.md` notes.
 
 **`.txt` files still open in Windows Notepad.**
 Check that *Open files with* is set to **Notepad Sidebar** and **Text and code files** is on. If the files don't show in the file explorer at all, turn on *Settings → Files and links → Detect all file extensions*.

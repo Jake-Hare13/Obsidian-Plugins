@@ -4,7 +4,7 @@ Plugins for [Obsidian](https://obsidian.md). Each plugin lives in its own folder
 
 | Plugin | What it does |
 | --- | --- |
-| [**Notepad Sidebar**](notepad-sidebar/) | A Notepad++-style tabbed scratchpad in the sidebar. Tabs persist across restarts, with syntax highlighting for 35 languages, split view, colour schemes, and saving to a notes folder. |
+| [**Notepad Sidebar**](notepad-sidebar/) | A Notepad++-style tabbed scratchpad in the sidebar. Tabs persist across restarts, with syntax highlighting for 35 languages, split view, compare, five-colour word highlighting, bookmarks, and saving to a notes folder. |
 
 [![Notepad Sidebar](notepad-sidebar/docs/images/hero.png)](notepad-sidebar/)
 

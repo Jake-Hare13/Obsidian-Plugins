@@ -15,9 +15,41 @@ import {
 } from "@codemirror/view";
 import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
 import { bracketMatching, foldGutter, foldKeymap, foldService, indentOnInput, indentUnit } from "@codemirror/language";
-import { closeSearchPanel, highlightSelectionMatches, openSearchPanel, search, searchKeymap, searchPanelOpen, setSearchQuery } from "@codemirror/search";
+import { closeSearchPanel, getSearchQuery, highlightSelectionMatches, openSearchPanel, search, searchKeymap, searchPanelOpen, setSearchQuery } from "@codemirror/search";
 import { createSearchPanel, getLastSearchQuery } from "./search-panel";
-import { closeBrackets, closeBracketsKeymap } from "@codemirror/autocomplete";
+import { autocompletion, closeBrackets, closeBracketsKeymap, completeAnyWord } from "@codemirror/autocomplete";
+import { copyLineDown, selectAll } from "@codemirror/commands";
+import { showMinimap } from "@replit/codemirror-minimap";
+import { formatDialect, mysql, plsql, postgresql, sql } from "sql-formatter";
+import {
+	CaseOp,
+	LineOp,
+	applyCase,
+	applyIndent,
+	applyLineOp,
+	applyTransform,
+	base64Decode,
+	base64Encode,
+	formatJson,
+	formatXml,
+	minifyJson,
+	minifyXml,
+	urlDecode,
+	urlEncode,
+} from "./edit-tools";
+import { STYLE_COUNT, clearStyle, jumpToStyled, styleCounts, styleToken, styleTokensExtension, styleTokensField } from "./style-tokens";
+import {
+	bookmarkMatchingLines,
+	bookmarkedLines,
+	bookmarkedText,
+	bookmarksExtension,
+	clearBookmarks,
+	deleteLines,
+	jumpToBookmark,
+	toggleBookmarks,
+} from "./bookmarks";
+import { Chunk, Side, chunkStarts, computeChunks, diffField, jumpToChunk, setDiff } from "./compare";
+import { FindAllPanel, buildRegExp } from "./find-all";
 
 import type NotepadSidebarPlugin from "./main";
 import type { NotepadTab } from "./main";
@@ -89,7 +121,17 @@ export class NotepadView extends ItemView {
 		brackets: new Compartment(),
 		closeBrackets: new Compartment(),
 		whitespace: new Compartment(),
+		readOnly: new Compartment(),
+		complete: new Compartment(),
+		minimap: new Compartment(),
 	};
+	findAll!: FindAllPanel;
+	private toolsBtn!: HTMLElement;
+	private eolBtn!: HTMLElement;
+	private followEl!: HTMLElement;
+	private compareBar!: HTMLElement;
+	private compareText!: HTMLElement;
+	private compare: { on: boolean; chunks: readonly Chunk[]; timer: number | null } = { on: false, chunks: [], timer: null };
 	private tabBarEl!: HTMLElement;
 	private addTabEl!: HTMLElement;
 	private tabEls = new Map<string, HTMLElement>();
@@ -169,6 +211,19 @@ export class NotepadView extends ItemView {
 		this.dividerEl = this.panesEl.createDiv({ cls: "np-divider", attr: { "aria-label": "Drag to resize" } });
 		this.registerDomEvent(this.dividerEl, "pointerdown", (e: PointerEvent) => this.startDividerDrag(e));
 		this.files = new FilesPanel(this, this.plugin, this.bodyEl);
+		this.findAll = new FindAllPanel(this, this.plugin, this.bodyEl);
+		this.compareBar = this.bodyEl.createDiv({ cls: "np-compare-bar" });
+		this.bodyEl.insertBefore(this.compareBar, this.panesEl);
+		icon(this.compareBar.createSpan({ cls: "np-compare-icon" }), "git-compare", "columns");
+		this.compareText = this.compareBar.createSpan({ cls: "np-compare-text" });
+		const cmpBtn = (name: string, label: string, run: () => void) => {
+			const b = this.compareBar.createDiv({ cls: "clickable-icon np-compare-btn", attr: { "aria-label": label } });
+			icon(b, name);
+			b.addEventListener("click", run);
+		};
+		cmpBtn("arrow-up", "Previous difference", () => this.jumpDiff(-1));
+		cmpBtn("arrow-down", "Next difference", () => this.jumpDiff(1));
+		cmpBtn("x", "Stop comparing", () => this.stopCompare());
 
 		this.buildStatusBar(root);
 
@@ -256,6 +311,7 @@ export class NotepadView extends ItemView {
 		item("link", "Copy reference (a link to this file for other notes)", "Copy reference", () => this.copyReference(this.activeTab.id), 6);
 		bar.createDiv({ cls: "np-toolbar-sep" });
 		this.wrapBtn = item("wrap-text", "Word wrap", "Toggle word wrap", () => this.toggleSetting("wordWrap"), 2);
+		this.toolsBtn = item("wrench", "Tools: lines, case, format, highlight, bookmarks, compare…", "Tools…", () => this.showToolsMenu(), 8);
 		this.splitBtn = item("rows-2", "Split view (Ctrl/Cmd+\\)", "Toggle split view", () => this.toggleSplit(), 5, "columns");
 		this.searchBtn = item("search", "Find and replace (Ctrl/Cmd+F)", "Find and replace", () => this.toggleSearch(), 1);
 		bar.createDiv({ cls: "np-toolbar-spacer" });
@@ -305,7 +361,15 @@ export class NotepadView extends ItemView {
 		this.langBtn.addEventListener("click", () =>
 			new LanguageModal(this.app, this.activeTab.language, (id) => this.setLanguage(id)).open()
 		);
+		this.eolBtn = this.statusEl.createEl("button", { cls: "np-lang-btn np-eol-btn", attr: { "aria-label": "Line endings" } });
+		this.eolBtn.addEventListener("click", (e) => this.showEolMenu(e));
+		this.followEl = this.statusEl.createSpan({ cls: "np-follow-badge", attr: { "aria-label": "Following file changes. Click to stop." } });
+		icon(this.followEl.createSpan(), "activity", "eye");
+		this.followEl.createSpan({ text: "Following" });
+		this.followEl.addEventListener("click", () => this.toggleFollow(this.activeTab.id));
 		this.fileEl = this.statusEl.createSpan({ cls: "np-status-item np-status-file" });
+		this.registerDomEvent(this.posEl, "click", () => this.goToLine());
+		this.posEl.setAttr("aria-label", "Go to line (Ctrl/Cmd+G)");
 		this.registerDomEvent(this.fileEl, "click", () => {
 			const p = this.activeTab.filePath;
 			if (p) this.openLinkedFile(p);
@@ -330,11 +394,20 @@ export class NotepadView extends ItemView {
 		scope.register(["Mod"], "f", () => (this.editor && !this.isPreview() && openSearchPanel(this.editor), false));
 		scope.register(["Mod"], "h", () => (this.editor && !this.isPreview() && openSearchPanel(this.editor), false));
 		scope.register(["Mod"], "\\", () => (this.toggleSplit(), false));
+		scope.register(["Mod"], "g", () => (this.goToLine(), false));
+		scope.register(["Mod", "Shift"], "f", () => (this.openFindAll(), false));
+		scope.register(["Mod"], "F2", () => (this.withEditor((v) => toggleBookmarks(v)), false));
+		scope.register([], "F2", () => (this.withEditor((v) => jumpToBookmark(v, 1)), false));
+		scope.register(["Shift"], "F2", () => (this.withEditor((v) => jumpToBookmark(v, -1)), false));
 		scope.register(["Ctrl"], "Tab", () => (this.cycleTab(1), false));
 		scope.register(["Ctrl", "Shift"], "Tab", () => (this.cycleTab(-1), false));
 		scope.register([], "Escape", () => {
 			if (this.files.isOpen) {
 				this.files.close();
+				return false;
+			}
+			if (this.findAll?.isOpen) {
+				this.findAll.close();
 				return false;
 			}
 			return true;
@@ -361,6 +434,15 @@ export class NotepadView extends ItemView {
 			brackets: s.bracketMatching ? bracketMatching() : [],
 			closeBrackets: s.autoCloseBrackets ? closeBrackets() : [],
 			whitespace: s.showWhitespace ? highlightWhitespace() : [],
+			readOnly: tab.follow ? [EditorState.readOnly.of(true)] : [],
+			complete: autocompletion({ override: [completeAnyWord], activateOnTyping: s.wordCompletion, icons: false, maxRenderedOptions: 30 }),
+			minimap: s.showMinimap
+				? showMinimap.compute(["doc"], () => ({
+						create: () => ({ dom: document.createElement("div") }),
+						displayText: "blocks" as const,
+						showOverlay: "mouse-over" as const,
+				  }))
+				: [],
 		};
 	}
 
@@ -388,6 +470,12 @@ export class NotepadView extends ItemView {
 				this.c.tabSize.of(x.tabSize),
 				this.c.whitespace.of(x.whitespace),
 				this.c.lang.of(x.lang),
+				this.c.readOnly.of(x.readOnly),
+				this.c.complete.of(x.complete),
+				this.c.minimap.of(x.minimap),
+				styleTokensExtension(tab.styleTokens),
+				bookmarksExtension(tab.bookmarks),
+				diffField,
 				highlightSelectionMatches(),
 				search({ top: true, createPanel: createSearchPanel }),
 				notepadHighlighting,
@@ -399,8 +487,27 @@ export class NotepadView extends ItemView {
 						{ key: "Mod-Shift-s", run: () => (this.requestSave(true), true) },
 					])
 				),
+				// Notepad++ shortcuts (editor only)
+				Prec.high(
+					keymap.of([
+						{ key: "Mod-d", run: copyLineDown },
+						{ key: "Mod-j", run: (v) => applyLineOp(v, "join") },
+						{ key: "Mod-u", run: (v) => applyCase(v, "lower") },
+						{ key: "Mod-Shift-u", run: (v) => applyCase(v, "upper") },
+						{ key: "Shift-Alt-f", run: () => (this.formatDocument(false), true) },
+						...Array.from({ length: STYLE_COUNT }, (_, i) => ({ key: `Alt-${i + 1}`, run: (v: EditorView) => styleToken(v, i) })),
+						{ key: "Alt-0", run: (v) => clearStyle(v, true) },
+					])
+				),
 				keymap.of([...closeBracketsKeymap, ...defaultKeymap, ...searchKeymap, ...historyKeymap, ...foldKeymap, indentWithTab]),
 				EditorView.updateListener.of((u) => this.onEditorUpdate(u)),
+				EditorView.domEventHandlers({
+					contextmenu: (e) => {
+						e.preventDefault();
+						this.showEditorMenu(e);
+						return true;
+					},
+				}),
 			],
 		});
 	}
@@ -420,6 +527,7 @@ export class NotepadView extends ItemView {
 	}
 
 	private onEditorUpdate(u: ViewUpdate) {
+		if (u.docChanged && this.compare.on) this.scheduleCompare();
 		if (u.view !== this.editor) {
 			// Programmatic change in the unfocused pane (e.g. reloaded from disk).
 			const st = this.splitTab;
@@ -455,6 +563,8 @@ export class NotepadView extends ItemView {
 		if (!tab) return;
 		tab.content = ed.state.doc.toString();
 		tab.cursor = ed.state.selection.main.head;
+		tab.styleTokens = ed.state.field(styleTokensField, false);
+		tab.bookmarks = bookmarkedLines(ed.state);
 		if (!pane!.el.hasClass("is-preview")) tab.scrollTop = ed.scrollDOM.scrollTop;
 		this.states.set(tab.id, ed.state);
 	}
@@ -506,7 +616,7 @@ export class NotepadView extends ItemView {
 		this.updatePaneChrome();
 	}
 
-	private async toggleSetting(key: "wordWrap" | "showLineNumbers" | "showWhitespace") {
+	private async toggleSetting(key: "wordWrap" | "showLineNumbers" | "showWhitespace" | "wordCompletion" | "showMinimap") {
 		this.plugin.settings[key] = !this.plugin.settings[key];
 		await this.plugin.saveSettings();
 	}
@@ -692,6 +802,7 @@ export class NotepadView extends ItemView {
 
 	private afterActiveChange() {
 		this.loadActiveIntoEditor();
+		this.scheduleCompare();
 		this.renderTabs();
 		this.applyMode();
 		this.updateStatus(true);
@@ -833,6 +944,7 @@ export class NotepadView extends ItemView {
 
 	onFilesPanelToggled(open: boolean) {
 		this.dirBtn.toggleClass("is-active", open);
+		if (open && this.findAll?.isOpen) this.findAll.close();
 		if (!open && !this.isPreview()) this.editor?.focus();
 	}
 
@@ -1056,6 +1168,7 @@ export class NotepadView extends ItemView {
 			content: parsed.content,
 			language: parsed.language,
 			fenced: parsed.fenced,
+			eol: parsed.eol,
 			filePath: file.path,
 			dirty: false,
 		});
@@ -1070,12 +1183,21 @@ export class NotepadView extends ItemView {
 			if (ed.state.doc.toString() === content) return;
 			const head = Math.min(ed.state.selection.main.head, content.length);
 			this.suppressChange = true;
-			ed.dispatch({ changes: { from: 0, to: ed.state.doc.length, insert: content }, selection: { anchor: head } });
+			const end = tab.follow;
+			ed.dispatch({
+				changes: { from: 0, to: ed.state.doc.length, insert: content },
+				selection: { anchor: end ? content.length : head },
+				effects: end ? EditorView.scrollIntoView(content.length, { y: "end" }) : [],
+			});
 			this.suppressChange = false;
 			this.flush();
 			if (pane.el.hasClass("is-preview")) void this.renderPreview(pane, tab);
 		} else {
 			tab.content = content;
+			if (tab.follow) {
+				tab.cursor = content.length;
+				tab.scrollTop = 1e9;
+			}
 			this.states.delete(id);
 		}
 		tab.dirty = false;
@@ -1346,6 +1468,7 @@ export class NotepadView extends ItemView {
 		const pane = this.other;
 		const tab = this.splitTab;
 		if (!pane?.editor || !tab) return;
+		this.scheduleCompare();
 		pane.editor.setState(this.states.get(tab.id) ?? this.createState(tab));
 		this.reconfigurePane(pane, tab);
 		this.applyPaneMode(pane, tab);
@@ -1357,6 +1480,7 @@ export class NotepadView extends ItemView {
 	private closeOtherPane() {
 		const pane = this.other;
 		if (!pane) return;
+		if (this.compare.on) this.stopCompare();
 		this.flushPane(pane, this.session.split?.tabId ?? null);
 		pane.previewComp?.unload();
 		pane.editor?.destroy();
@@ -1465,6 +1589,435 @@ export class NotepadView extends ItemView {
 		win.addEventListener("pointerup", up);
 	}
 
+	// ───────────────────────────── tools ─────────────────────────────
+
+	/** Run a command on the focused editor (not in reading view). */
+	private withEditor(fn: (v: EditorView) => boolean | void): void {
+		if (!this.editor || this.isPreview()) {
+			new Notice("Switch to Source view to edit.");
+			return;
+		}
+		if (this.activeTab.follow && !(fn as any).readOnlyOk) {
+			// Navigation works in follow mode; edits are blocked by the read-only state anyway.
+		}
+		fn(this.editor);
+		this.editor.focus();
+	}
+
+	private runTransform(fn: (text: string) => string, label: string) {
+		this.withEditor((v) => {
+			try {
+				if (!applyTransform(v, fn)) new Notice(`${label}: nothing to change`);
+			} catch (e) {
+				new Notice((e as Error).message, 6000);
+			}
+		});
+	}
+
+	private indentString() {
+		const s = this.plugin.settings;
+		return s.indentWithTabs ? "\t" : " ".repeat(s.tabSize);
+	}
+
+	/** Format (pretty-print) or minify based on the tab's language. */
+	formatDocument(minify: boolean) {
+		const lang = this.activeTab.language;
+		const ind = this.indentString();
+		const sqlDialect: Record<string, typeof sql> = { sql, plsql, pgsql: postgresql, mysql };
+		if (lang === "json") this.runTransform((t) => (minify ? minifyJson(t) : formatJson(t, ind)), "Format JSON");
+		else if (lang === "xml" || lang === "html") this.runTransform((t) => (minify ? minifyXml(t, lang === "html") : formatXml(t, ind, lang === "html")), "Format XML");
+		else if (sqlDialect[lang] && !minify)
+			this.runTransform(
+				(t) =>
+					formatDialect(t, {
+						dialect: sqlDialect[lang],
+						tabWidth: this.plugin.settings.tabSize,
+						useTabs: this.plugin.settings.indentWithTabs,
+						keywordCase: "upper",
+					}),
+				"Format SQL"
+			);
+		else new Notice(minify ? "Minify works for JSON and XML tabs." : "Format works for JSON, XML, HTML and SQL tabs. Set the tab's language first.", 6000);
+	}
+
+	/** Obsidian has no nested menus: a "›" item opens a second menu in the same place. */
+	private menuAt: { x: number; y: number } | null = null;
+
+	private showToolsMenu(at?: { x: number; y: number }) {
+		const pos = at ?? this.anchorBelow(this.toolsBtn);
+		this.menuAt = pos;
+		const tab = this.activeTab;
+		const m = newMenu();
+		const sub = (title: string, ic: string, open: () => void) =>
+			m.addItem((i) => i.setSection("groups").setTitle(`${title}  ›`).setIcon(ic).onClick(() => window.setTimeout(open, 0)));
+		sub("Lines", "list", () => this.showLinesMenu());
+		sub("Case", "case-sensitive", () => this.showCaseMenu());
+		sub("Format and encode", "braces", () => this.showFormatMenu());
+		sub("Highlight", "highlighter", () => this.showHighlightMenu());
+		sub("Bookmarks", "bookmark", () => this.showBookmarksMenu());
+		m.addItem((i) => i.setSection("nav").setTitle("Go to line…").setIcon("corner-down-right").onClick(() => this.goToLine()));
+		m.addItem((i) => i.setSection("nav").setTitle("Find in all tabs…").setIcon("files").onClick(() => this.openFindAll()));
+		m.addItem((i) =>
+			i
+				.setSection("nav")
+				.setTitle(this.compare.on ? "Stop comparing" : this.other ? "Compare the two panes" : "Compare with…  ›")
+				.setIcon("git-compare")
+				.onClick(() => (this.compare.on ? this.stopCompare() : this.other ? this.startCompare() : window.setTimeout(() => this.showCompareMenu(), 0)))
+		);
+		if (tab.filePath)
+			m.addItem((i) =>
+				i
+					.setSection("file")
+					.setTitle("Follow file changes (tail)")
+					.setIcon("activity")
+					.setChecked(!!tab.follow)
+					.onClick(() => this.toggleFollow(tab.id))
+			);
+		m.addItem((i) => i.setSection("file").setTitle(`Line endings: ${tab.eol}  ›`).setIcon("corner-down-left").onClick(() => window.setTimeout(() => this.showEolMenu(), 0)));
+		m.addItem((i) =>
+			i.setSection("prefs").setTitle("Word completion").setIcon("text-cursor-input").setChecked(this.plugin.settings.wordCompletion).onClick(() => this.toggleSetting("wordCompletion"))
+		);
+		m.addItem((i) => i.setSection("prefs").setTitle("Minimap").setIcon("map").setChecked(this.plugin.settings.showMinimap).onClick(() => this.toggleSetting("showMinimap")));
+		m.showAtPosition(pos);
+	}
+
+	private anchorBelow(el: HTMLElement) {
+		const r = el.getBoundingClientRect();
+		return { x: r.left, y: r.bottom + 4 };
+	}
+
+	private subMenu(build: (m: ReturnType<typeof newMenu>) => void) {
+		const m = newMenu();
+		m.addItem((i) => i.setSection("back").setTitle("‹  Tools").setIcon("arrow-left").onClick(() => window.setTimeout(() => this.showToolsMenu(this.menuAt ?? undefined), 0)));
+		build(m);
+		m.showAtPosition(this.menuAt ?? this.anchorBelow(this.toolsBtn));
+	}
+
+	private showLinesMenu() {
+		const sel = this.editor && !this.editor.state.selection.main.empty;
+		this.subMenu((m) => {
+			const op = (title: string, ic: string, o: LineOp) =>
+				m.addItem((i) => i.setSection("ops").setTitle(title).setIcon(ic).onClick(() => this.withEditor((v) => void (applyLineOp(v, o) || new Notice(`${title}: nothing to change`)))));
+			m.addItem((i) => i.setSection("scope").setTitle(sel ? "Applies to the selected lines" : "Applies to the whole tab (select lines to limit it)").setDisabled(true));
+			op("Sort A → Z", "arrow-down-a-z", "sortAsc");
+			op("Sort Z → A", "arrow-up-z-a", "sortDesc");
+			op("Sort by length", "arrow-down-narrow-wide", "sortByLength");
+			op("Reverse order", "arrow-up-down", "reverse");
+			op("Remove duplicate lines", "copy-minus", "removeDuplicates");
+			op("Remove empty lines", "eraser", "removeEmpty");
+			op("Trim trailing spaces", "align-left", "trimTrailing");
+			op("Trim leading spaces", "align-right", "trimLeading");
+			op("Join lines  (Ctrl+J)", "wrap-text", "join");
+			m.addItem((i) => i.setSection("more").setTitle("Duplicate line  (Ctrl+D)").setIcon("copy-plus").onClick(() => this.withEditor((v) => copyLineDown(v))));
+			m.addItem((i) => i.setSection("indent").setTitle("Indentation → spaces").setIcon("indent").onClick(() => this.withEditor((v) => applyIndent(v, "spaces", this.plugin.settings.tabSize))));
+			m.addItem((i) => i.setSection("indent").setTitle("Indentation → tabs").setIcon("indent").onClick(() => this.withEditor((v) => applyIndent(v, "tabs", this.plugin.settings.tabSize))));
+		});
+	}
+
+	private showCaseMenu() {
+		this.subMenu((m) => {
+			const op = (title: string, o: CaseOp) => m.addItem((i) => i.setSection("case").setTitle(title).onClick(() => this.withEditor((v) => applyCase(v, o))));
+			m.addItem((i) => i.setSection("scope").setTitle("Applies to the selection, or the word at the cursor").setDisabled(true));
+			op("UPPERCASE  (Ctrl+Shift+U)", "upper");
+			op("lowercase  (Ctrl+U)", "lower");
+			op("Title Case", "title");
+			op("Sentence case", "sentence");
+			op("iNVERT cASE", "invert");
+		});
+	}
+
+	private showFormatMenu() {
+		const lang = getLanguage(this.activeTab.language).name;
+		this.subMenu((m) => {
+			m.addItem((i) => i.setSection("fmt").setTitle(`Format document (${lang})  Shift+Alt+F`).setIcon("align-left").onClick(() => this.formatDocument(false)));
+			m.addItem((i) => i.setSection("fmt").setTitle("Minify (JSON / XML)").setIcon("minimize-2").onClick(() => this.formatDocument(true)));
+			m.addItem((i) => i.setSection("enc").setTitle("Base64 encode").setIcon("lock").onClick(() => this.runTransform(base64Encode, "Base64 encode")));
+			m.addItem((i) => i.setSection("enc").setTitle("Base64 decode").setIcon("unlock").onClick(() => this.runTransform(base64Decode, "Base64 decode")));
+			m.addItem((i) => i.setSection("enc").setTitle("URL encode").setIcon("link").onClick(() => this.runTransform(urlEncode, "URL encode")));
+			m.addItem((i) => i.setSection("enc").setTitle("URL decode").setIcon("link-2").onClick(() => this.runTransform(urlDecode, "URL decode")));
+			m.addItem((i) => i.setSection("note").setTitle("Works on the selection, or the whole tab").setDisabled(true));
+		});
+	}
+
+	/** Highlight menu items: a coloured swatch per style. */
+	private styleItems(m: ReturnType<typeof newMenu>, section: string) {
+		if (!this.editor) return;
+		const slots = this.editor.state.field(styleTokensField);
+		const counts = styleCounts(this.editor.state);
+		for (let i = 0; i < STYLE_COUNT; i++) {
+			const t = slots[i];
+			m.addItem((item) => {
+				item
+					.setSection(section)
+					.setTitle(t ? `Style ${i + 1}: "${t.text.length > 24 ? t.text.slice(0, 24) + "…" : t.text}" (${counts[i]})` : `Highlight with style ${i + 1}  (Alt+${i + 1})`)
+					.setIcon("circle")
+					.onClick(() => this.withEditor((v) => void (styleToken(v, i) || new Notice("Put the cursor on a word or select some text first."))));
+				(item as any).dom?.addClass?.(`np-style-item-${i + 1}`);
+			});
+		}
+	}
+
+	private showHighlightMenu() {
+		this.subMenu((m) => {
+			this.styleItems(m, "styles");
+			m.addItem((i) => i.setSection("nav").setTitle("Next highlighted").setIcon("arrow-down").onClick(() => this.withEditor((v) => jumpToStyled(v, 1))));
+			m.addItem((i) => i.setSection("nav").setTitle("Previous highlighted").setIcon("arrow-up").onClick(() => this.withEditor((v) => jumpToStyled(v, -1))));
+			m.addItem((i) => i.setSection("clear").setTitle("Clear highlight of this word").setIcon("eraser").onClick(() => this.withEditor((v) => clearStyle(v))));
+			m.addItem((i) => i.setSection("clear").setTitle("Clear all highlights  (Alt+0)").setIcon("x").onClick(() => this.withEditor((v) => clearStyle(v, true))));
+		});
+	}
+
+	private showBookmarksMenu() {
+		this.subMenu((m) => {
+			m.addItem((i) => i.setSection("bm").setTitle("Toggle bookmark  (Ctrl+F2)").setIcon("bookmark").onClick(() => this.withEditor((v) => toggleBookmarks(v))));
+			m.addItem((i) => i.setSection("bm").setTitle("Next bookmark  (F2)").setIcon("arrow-down").onClick(() => this.withEditor((v) => jumpToBookmark(v, 1))));
+			m.addItem((i) => i.setSection("bm").setTitle("Previous bookmark  (Shift+F2)").setIcon("arrow-up").onClick(() => this.withEditor((v) => jumpToBookmark(v, -1))));
+			m.addItem((i) =>
+				i.setSection("find").setTitle("Bookmark lines matching the find text").setIcon("search").onClick(() =>
+					this.withEditor((v) => {
+						const q = getSearchQuery(v.state);
+						const re = buildRegExp({ text: q.search, caseSensitive: q.caseSensitive, wholeWord: q.wholeWord, regexp: q.regexp });
+						if (!re) return void new Notice("Type something in the find bar (Ctrl/Cmd+F) first.");
+						new Notice(`Bookmarked ${bookmarkMatchingLines(v, re)} line(s)`);
+					})
+				)
+			);
+			m.addItem((i) =>
+				i.setSection("act").setTitle("Copy bookmarked lines").setIcon("copy").onClick(async () => {
+					if (!this.editor) return;
+					await navigator.clipboard.writeText(bookmarkedText(this.editor.state));
+					new Notice("Copied bookmarked lines");
+				})
+			);
+			m.addItem((i) => i.setSection("act").setTitle("Delete bookmarked lines").setIcon("trash-2").onClick(() => this.withEditor((v) => void new Notice(`Deleted ${deleteLines(v, "bookmarked")} line(s)`))));
+			m.addItem((i) => i.setSection("act").setTitle("Delete lines without bookmarks").setIcon("trash").onClick(() => this.withEditor((v) => void new Notice(`Deleted ${deleteLines(v, "unbookmarked")} line(s)`))));
+			m.addItem((i) => i.setSection("clear").setTitle("Clear all bookmarks").setIcon("x").onClick(() => this.withEditor((v) => clearBookmarks(v))));
+		});
+	}
+
+	private showCompareMenu() {
+		const others = this.session.tabs.filter((t) => t.id !== this.activeTab.id);
+		this.subMenu((m) => {
+			if (!others.length) m.addItem((i) => i.setTitle("Open another tab to compare with").setDisabled(true));
+			for (const t of others) m.addItem((i) => i.setSection("tabs").setTitle(t.title).setIcon("file-text").onClick(() => this.compareWith(t.id)));
+		});
+	}
+
+	/** The editor's right-click menu. */
+	private showEditorMenu(e: MouseEvent) {
+		const v = this.editor;
+		if (!v) return;
+		const hasSel = !v.state.selection.main.empty;
+		const ro = !!this.activeTab.follow;
+		const m = newMenu();
+		m.addItem((i) =>
+			i.setSection("clip").setTitle("Cut").setIcon("scissors").setDisabled(!hasSel || ro).onClick(async () => {
+				const r = v.state.selection.main;
+				await navigator.clipboard.writeText(v.state.sliceDoc(r.from, r.to));
+				v.dispatch({ changes: { from: r.from, to: r.to }, userEvent: "delete.cut" });
+			})
+		);
+		m.addItem((i) =>
+			i.setSection("clip").setTitle("Copy").setIcon("copy").setDisabled(!hasSel).onClick(async () => {
+				const r = v.state.selection.main;
+				await navigator.clipboard.writeText(v.state.sliceDoc(r.from, r.to));
+			})
+		);
+		m.addItem((i) =>
+			i.setSection("clip").setTitle("Paste").setIcon("clipboard-paste").setDisabled(ro).onClick(async () => {
+				const text = await navigator.clipboard.readText();
+				v.dispatch(v.state.replaceSelection(text));
+				v.focus();
+			})
+		);
+		m.addItem((i) => i.setSection("clip").setTitle("Select all").setIcon("text-select").onClick(() => (selectAll(v), v.focus())));
+		this.styleItems(m, "styles");
+		m.addItem((i) => i.setSection("styles2").setTitle("Clear highlight of this word").setIcon("eraser").onClick(() => clearStyle(v)));
+		m.addItem((i) => i.setSection("bm").setTitle("Toggle bookmark  (Ctrl+F2)").setIcon("bookmark").onClick(() => toggleBookmarks(v)));
+		m.addItem((i) => i.setSection("bm").setTitle("Go to line…  (Ctrl+G)").setIcon("corner-down-right").onClick(() => this.goToLine()));
+		m.addItem((i) => i.setSection("more").setTitle("More tools  ›").setIcon("wrench").onClick(() => window.setTimeout(() => this.showToolsMenu({ x: e.clientX, y: e.clientY }), 0)));
+		m.showAtMouseEvent(e);
+	}
+
+	private showEolMenu(e?: MouseEvent) {
+		const tab = this.activeTab;
+		const m = newMenu();
+		for (const eol of ["LF", "CRLF"] as const)
+			m.addItem((i) =>
+				i
+					.setTitle(eol === "LF" ? "LF — Linux, macOS" : "CRLF — Windows")
+					.setChecked(tab.eol === eol)
+					.onClick(() => {
+						if (tab.eol === eol) return;
+						tab.eol = eol;
+						if (tab.filePath) tab.dirty = true;
+						this.renderTabs();
+						this.updateStatus(false);
+						this.plugin.requestPersist();
+						new Notice(tab.filePath ? `Line endings set to ${eol}. Save to apply.` : `Line endings set to ${eol}.`);
+					})
+			);
+		if (e) m.showAtMouseEvent(e);
+		else m.showAtPosition(this.menuAt ?? this.anchorBelow(this.toolsBtn));
+	}
+
+	async goToLine() {
+		const v = this.editor;
+		if (!v || this.isPreview()) return;
+		const total = v.state.doc.lines;
+		const cur = v.state.doc.lineAt(v.state.selection.main.head).number;
+		const input = await prompt(this.app, {
+			heading: "Go to line",
+			label: `Line (1–${total}), optionally :column`,
+			value: String(cur),
+			cta: "Go",
+		});
+		if (!input) return;
+		const m = /^\s*(\d+)(?:\s*[:,]\s*(\d+))?\s*$/.exec(input);
+		if (!m) return void new Notice("Enter a line number, like 120 or 120:5");
+		const line = v.state.doc.line(Math.min(Math.max(1, Number(m[1])), total));
+		const pos = line.from + Math.min(Math.max(0, Number(m[2] ?? 1) - 1), line.length);
+		v.dispatch({ selection: { anchor: pos }, effects: EditorView.scrollIntoView(pos, { y: "center" }) });
+		v.focus();
+	}
+
+	openFindAll() {
+		if (this.files.isOpen) this.files.close();
+		const q = this.editor ? getSearchQuery(this.editor.state) : null;
+		const sel = this.editor?.state.selection.main;
+		const selText = this.editor && sel && !sel.empty && sel.to - sel.from < 200 ? this.editor.state.sliceDoc(sel.from, sel.to) : "";
+		this.findAll.open(selText ? { text: selText } : q?.search ? { text: q.search, caseSensitive: q.caseSensitive, wholeWord: q.wholeWord, regexp: q.regexp } : undefined);
+	}
+
+	onOverlayClosed() {
+		if (!this.isPreview()) this.editor?.focus();
+	}
+
+	/** Show a tab and select a range in it (used by Find in all tabs). */
+	revealRange(tabId: string, from: number, to: number) {
+		this.findAll.close();
+		if (tabId !== this.activeTab.id) this.switchTab(tabId);
+		if (this.isPreview()) this.setPreview(false);
+		const v = this.editor;
+		if (!v) return;
+		const max = v.state.doc.length;
+		v.dispatch({ selection: { anchor: Math.min(from, max), head: Math.min(to, max) }, effects: EditorView.scrollIntoView(Math.min(from, max), { y: "center" }) });
+		v.focus();
+	}
+
+	// ── follow mode
+
+	async toggleFollow(id: string) {
+		const tab = this.session.tabs.find((t) => t.id === id);
+		if (!tab?.filePath) return void new Notice("Follow mode needs a tab that's saved to a file.");
+		if (!tab.follow && tab.dirty) {
+			const ok = await choose(this.app, "Follow file changes?", `"${tab.title}" has unsaved changes. Following reloads it from disk and makes it read-only.`, [
+				{ id: "cancel", label: "Cancel" },
+				{ id: "save", label: "Save, then follow", cta: true },
+				{ id: "discard", label: "Discard changes", warning: true },
+			]);
+			if (!ok || ok === "cancel") return;
+			if (ok === "save" && !(await this.saveTab(id, false))) return;
+		}
+		tab.follow = !tab.follow;
+		if (tab.follow) {
+			const f = this.app.vault.getAbstractFileByPath(tab.filePath);
+			if (f instanceof TFile) {
+				const parsed = this.plugin.parseFile(f, await this.app.vault.read(f));
+				tab.dirty = false;
+				this.replaceTabContent(id, parsed.content);
+			}
+			new Notice(`Following ${tab.title}: it reloads when the file changes. Click "Following" in the status bar to stop.`);
+		}
+		this.reconfigure();
+		this.updateStatus(false);
+		this.plugin.requestPersist();
+	}
+
+	// ── compare
+
+	/** Compare the current tab against `id`: the chosen tab is the base (first pane), the current tab the second. */
+	compareWith(id: string) {
+		const current = this.activeTab.id;
+		if (!this.other || this.session.split?.tabId !== id) this.showInOtherPane(id);
+		const sides = this.paneSides();
+		if (sides && this.other && sides.a !== this.other) {
+			// Base is in the second pane: trade tabs so the base is first, then keep working in the current tab.
+			this.setPaneTab(this.other, current);
+			if (this.other) this.focusPane(this.other);
+		}
+		this.startCompare();
+	}
+
+	startCompare() {
+		if (!this.other) return void new Notice("Open a second tab in split view to compare.");
+		this.compare.on = true;
+		this.compareBar.addClass("is-visible");
+		this.runCompare();
+	}
+
+	stopCompare() {
+		this.compare.on = false;
+		this.compare.chunks = [];
+		this.compareBar.removeClass("is-visible");
+		for (const p of [this.pane, this.other]) p?.editor?.dispatch({ effects: setDiff.of(null) });
+	}
+
+	private scheduleCompare() {
+		if (!this.compare.on) return;
+		if (this.compare.timer) window.clearTimeout(this.compare.timer);
+		this.compare.timer = window.setTimeout(() => {
+			this.compare.timer = null;
+			this.runCompare();
+		}, 250);
+	}
+
+	/** Side "a" is the first (top/left) pane, "b" the second. */
+	private paneSides(): { a: Pane; b: Pane } | null {
+		if (!this.other) return null;
+		const first = this.panesEl.firstElementChild === this.pane.el ? this.pane : this.other;
+		return { a: first, b: first === this.pane ? this.other : this.pane };
+	}
+
+	private runCompare() {
+		const sides = this.paneSides();
+		if (!this.compare.on || !sides?.a.editor || !sides.b.editor) return;
+		const chunks = computeChunks(sides.a.editor.state.doc, sides.b.editor.state.doc);
+		this.compare.chunks = chunks;
+		sides.a.editor.dispatch({ effects: setDiff.of({ side: "a", chunks }) });
+		sides.b.editor.dispatch({ effects: setDiff.of({ side: "b", chunks }) });
+		const titleOf = (p: Pane) => (p === this.pane ? this.activeTab.title : this.splitTab?.title ?? "");
+		let added = 0;
+		let removed = 0;
+		for (const c of chunks) {
+			if (c.toB > c.fromB) added += sides.b.editor.state.doc.lineAt(Math.min(c.endB, sides.b.editor.state.doc.length)).number - sides.b.editor.state.doc.lineAt(c.fromB).number + 1;
+			if (c.toA > c.fromA) removed += sides.a.editor.state.doc.lineAt(Math.min(c.endA, sides.a.editor.state.doc.length)).number - sides.a.editor.state.doc.lineAt(c.fromA).number + 1;
+		}
+		this.compareText.empty();
+		this.compareText.createSpan({ cls: "np-compare-names", text: `${titleOf(sides.a)} ↔ ${titleOf(sides.b)}` });
+		this.compareText.createSpan({
+			cls: "np-compare-stats",
+			text: chunks.length ? ` · ${chunks.length} difference${chunks.length === 1 ? "" : "s"} · −${removed} +${added} lines` : " · identical",
+		});
+	}
+
+	private jumpDiff(dir: 1 | -1) {
+		const sides = this.paneSides();
+		if (!sides || !this.editor) return;
+		const side: Side = this.pane === sides.a ? "a" : "b";
+		const starts = chunkStarts(this.compare.chunks, side, this.editor.state.doc);
+		const i = jumpToChunk(this.editor, starts, dir);
+		if (i === null) return void new Notice("No differences");
+		// Bring the matching place in the other pane into view too.
+		const otherPane = side === "a" ? sides.b : sides.a;
+		const ed = otherPane.editor;
+		if (ed) {
+			const c = this.compare.chunks[i];
+			const pos = Math.min(side === "a" ? c.fromB : c.fromA, ed.state.doc.length);
+			ed.dispatch({ effects: EditorView.scrollIntoView(pos, { y: "center" }) });
+		}
+	}
+
 	// ───────────────────────────── status bar ─────────────────────────────
 
 	updateStatus(recount: boolean) {
@@ -1477,6 +2030,8 @@ export class NotepadView extends ItemView {
 
 		const tab = this.activeTab;
 		this.langLabel.setText(getLanguage(tab.language).name);
+		this.eolBtn.setText(tab.eol ?? "LF");
+		this.followEl.toggleClass("is-visible", !!tab.follow);
 		this.fileEl.setText(tab.filePath ? `${tab.dirty ? "● " : ""}${tab.filePath}` : "Not saved to a file");
 		this.fileEl.toggleClass("is-linked", !!tab.filePath);
 		this.fileEl.setAttr("aria-label", tab.filePath ? "Open the linked file" : "Kept in the notepad session. Save it to create a file.");
