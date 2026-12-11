@@ -38,6 +38,10 @@ export interface NotepadSettings {
 	openNotesFolderNotes: boolean;
 	// Non-Markdown files
 	showFormatTips: boolean;
+	// Editor extras
+	wordCompletion: boolean;
+	showMinimap: boolean;
+	defaultEol: "LF" | "CRLF";
 	// Daily note
 	dailyHeading: string;
 	dailyAddHeader: boolean;
@@ -71,6 +75,9 @@ export const DEFAULT_SETTINGS: NotepadSettings = {
 	openTextFiles: true,
 	openNotesFolderNotes: true,
 	showFormatTips: true,
+	wordCompletion: true,
+	showMinimap: false,
+	defaultEol: "LF",
 	dailyHeading: "",
 	dailyAddHeader: true,
 	dailyTimeFormat: "HH:mm",
@@ -254,6 +261,21 @@ export class NotepadSettingTab extends PluginSettingTab {
 			});
 
 		toggle("Status bar", "Show cursor position, counts and language picker under the editor.", "showStatusBar");
+		toggle("Word completion", "Suggest words already in the tab as you type (Ctrl+Space to ask). Like Notepad++ auto-completion.", "wordCompletion");
+		toggle("Minimap", "Show a zoomed-out overview of the tab on the right edge. Best in a wide pane.", "showMinimap");
+		new Setting(containerEl)
+			.setName("Line endings for new tabs")
+			.setDesc("Files you open keep their own line endings; change them from the status bar.")
+			.addDropdown((d) =>
+				d
+					.addOption("LF", "LF (Linux, macOS)")
+					.addOption("CRLF", "CRLF (Windows)")
+					.setValue(s.defaultEol)
+					.onChange(async (v) => {
+						s.defaultEol = v as "LF" | "CRLF";
+						await save();
+					})
+			);
 
 		new Setting(containerEl).setName("Opening files").setHeading();
 

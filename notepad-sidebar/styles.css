@@ -771,3 +771,159 @@ body.is-mobile .notepad-sidebar .np-file-more { opacity: 1; }
 }
 .np-settings-callout-title { font-weight: var(--font-semibold); margin-bottom: 4px; }
 .np-settings-callout .setting-item:first-of-type { border-top: none; }
+
+/* ───────── Highlight (style tokens) — Notepad++'s five token colours ───────── */
+.notepad-sidebar {
+	--np-style-1: 0, 200, 220;   /* turquoise */
+	--np-style-2: 255, 128, 0;   /* orange */
+	--np-style-3: 240, 210, 0;   /* yellow */
+	--np-style-4: 140, 80, 255;  /* purple */
+	--np-style-5: 40, 180, 60;   /* green */
+	--np-style-alpha: 0.32;
+}
+.theme-light .notepad-sidebar,
+.notepad-sidebar.np-scheme-npp-classic,
+.notepad-sidebar.np-scheme-solarized-light { --np-style-alpha: 0.42; }
+.notepad-sidebar .np-editor .np-style { border-radius: 2px; }
+.notepad-sidebar .np-editor .np-style-1 { background: rgba(var(--np-style-1), var(--np-style-alpha)); box-shadow: inset 0 -2px 0 rgb(var(--np-style-1)); }
+.notepad-sidebar .np-editor .np-style-2 { background: rgba(var(--np-style-2), var(--np-style-alpha)); box-shadow: inset 0 -2px 0 rgb(var(--np-style-2)); }
+.notepad-sidebar .np-editor .np-style-3 { background: rgba(var(--np-style-3), var(--np-style-alpha)); box-shadow: inset 0 -2px 0 rgb(var(--np-style-3)); }
+.notepad-sidebar .np-editor .np-style-4 { background: rgba(var(--np-style-4), var(--np-style-alpha)); box-shadow: inset 0 -2px 0 rgb(var(--np-style-4)); }
+.notepad-sidebar .np-editor .np-style-5 { background: rgba(var(--np-style-5), var(--np-style-alpha)); box-shadow: inset 0 -2px 0 rgb(var(--np-style-5)); }
+/* Colour swatches in menus */
+.menu .np-style-item-1 .menu-item-icon { color: rgb(0, 200, 220); }
+.menu .np-style-item-2 .menu-item-icon { color: rgb(255, 128, 0); }
+.menu .np-style-item-3 .menu-item-icon { color: rgb(240, 210, 0); }
+.menu .np-style-item-4 .menu-item-icon { color: rgb(140, 80, 255); }
+.menu .np-style-item-5 .menu-item-icon { color: rgb(40, 180, 60); }
+.menu [class*="np-style-item-"] .menu-item-icon svg { fill: currentColor; }
+
+/* ───────── Bookmarks ───────── */
+.notepad-sidebar .np-editor .np-bookmark-gutter .cm-gutterElement { padding: 0 2px 0 4px; cursor: pointer; }
+.notepad-sidebar .np-editor .np-bookmark {
+	width: 9px;
+	height: 9px;
+	margin-top: calc((var(--np-line-height) * 1em - 9px) / 2);
+	border-radius: 50%;
+	background: var(--interactive-accent);
+	box-shadow: 0 0 0 1px var(--np-bg);
+}
+.notepad-sidebar .np-editor .np-bookmark-gutter .cm-gutterElement:first-child .np-bookmark { visibility: hidden; }
+.notepad-sidebar .np-editor .np-bookmarked-line { background: hsla(var(--interactive-accent-hsl), 0.10); }
+
+/* ───────── Compare ───────── */
+.notepad-sidebar {
+	--np-diff-add: 40, 180, 80;
+	--np-diff-del: 230, 70, 70;
+	--np-diff-chg: 230, 170, 40;
+}
+.notepad-sidebar .np-compare-bar {
+	display: none;
+	align-items: center;
+	gap: 2px;
+	padding: 3px 4px 3px 10px;
+	font-size: var(--font-ui-smaller);
+	color: var(--text-muted);
+	background: var(--background-secondary);
+	border-bottom: 1px solid var(--background-modifier-border);
+	flex-shrink: 0;
+}
+.notepad-sidebar .np-compare-bar.is-visible { display: flex; }
+.notepad-sidebar .np-compare-icon { display: flex; color: var(--interactive-accent); margin-right: 4px; }
+.notepad-sidebar .np-compare-icon svg { width: 14px; height: 14px; }
+.notepad-sidebar .np-compare-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.notepad-sidebar .np-compare-names { color: var(--text-normal); }
+.notepad-sidebar .np-compare-btn { padding: 3px; }
+.notepad-sidebar .np-compare-btn svg { width: 14px; height: 14px; }
+.notepad-sidebar .np-editor .np-diff-removed { background: rgba(var(--np-diff-del), 0.16); box-shadow: inset 3px 0 0 rgb(var(--np-diff-del)); }
+.notepad-sidebar .np-editor .np-diff-added { background: rgba(var(--np-diff-add), 0.16); box-shadow: inset 3px 0 0 rgb(var(--np-diff-add)); }
+.notepad-sidebar .np-editor .np-diff-changed { background: rgba(var(--np-diff-chg), 0.13); box-shadow: inset 3px 0 0 rgb(var(--np-diff-chg)); }
+.notepad-sidebar .np-editor .np-diff-char-removed { background: rgba(var(--np-diff-del), 0.38); border-radius: 2px; }
+.notepad-sidebar .np-editor .np-diff-char-added { background: rgba(var(--np-diff-add), 0.38); border-radius: 2px; }
+.notepad-sidebar .np-editor .np-diff-gap { box-shadow: inset 0 2px 0 rgb(var(--np-diff-chg)); }
+
+/* ───────── Find in all tabs ───────── */
+.notepad-sidebar .np-findall-box {
+	display: flex;
+	align-items: center;
+	gap: 1px;
+	height: 30px;
+	padding-right: 3px;
+	background: var(--background-modifier-form-field);
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--input-radius, var(--radius-s));
+}
+.notepad-sidebar .np-findall-box:focus-within { border-color: var(--interactive-accent); box-shadow: 0 0 0 2px hsla(var(--interactive-accent-hsl), 0.18); }
+.notepad-sidebar .np-findall-box input {
+	flex: 1;
+	min-width: 0;
+	height: 100%;
+	padding: 0 8px;
+	font-size: var(--font-ui-small);
+	color: var(--text-normal);
+	background: transparent;
+	border: none;
+	box-shadow: none;
+	outline: none;
+}
+.notepad-sidebar .np-findall-group { margin-bottom: 6px; }
+.notepad-sidebar .np-findall-group-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	padding: 4px 8px;
+	font-size: var(--font-ui-smaller);
+	font-weight: var(--font-semibold);
+	color: var(--text-normal);
+}
+.notepad-sidebar .np-findall-count { padding: 0 6px; border-radius: 8px; background: var(--background-modifier-hover); color: var(--text-muted); font-weight: normal; }
+.notepad-sidebar .np-findall-hit {
+	display: flex;
+	gap: 8px;
+	padding: 3px 8px;
+	border-radius: var(--radius-s);
+	font-family: var(--font-monospace);
+	font-size: var(--font-ui-smaller);
+	cursor: pointer;
+	white-space: nowrap;
+	overflow: hidden;
+}
+.notepad-sidebar .np-findall-hit:hover { background: var(--background-modifier-hover); }
+.notepad-sidebar .np-findall-ln { flex: 0 0 3.2em; text-align: right; color: var(--text-faint); }
+.notepad-sidebar .np-findall-snip { overflow: hidden; text-overflow: ellipsis; color: var(--text-muted); }
+.notepad-sidebar .np-findall-snip mark { color: var(--text-normal); background: var(--text-highlight-bg); border-radius: 2px; }
+
+/* ───────── Status bar extras ───────── */
+.notepad-sidebar .np-status-item:first-child { cursor: pointer; }
+.notepad-sidebar .np-follow-badge {
+	display: none;
+	align-items: center;
+	gap: 4px;
+	padding: 0 6px;
+	border-radius: 8px;
+	color: var(--text-on-accent, #fff);
+	background: var(--interactive-accent);
+	cursor: pointer;
+}
+.notepad-sidebar .np-follow-badge.is-visible { display: inline-flex; }
+.notepad-sidebar .np-follow-badge svg { width: 11px; height: 11px; }
+
+/* ───────── Word completion & minimap ───────── */
+.notepad-sidebar .np-editor .cm-tooltip.cm-tooltip-autocomplete {
+	background: var(--background-primary);
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-m);
+	box-shadow: var(--shadow-s);
+	overflow: hidden;
+}
+.notepad-sidebar .np-editor .cm-tooltip-autocomplete > ul {
+	font-family: var(--np-font-family);
+	font-size: calc(var(--np-font-size) * 0.95);
+	max-height: 14em;
+}
+.notepad-sidebar .np-editor .cm-tooltip-autocomplete > ul > li { padding: 2px 10px; color: var(--text-muted); }
+.notepad-sidebar .np-editor .cm-tooltip-autocomplete > ul > li[aria-selected] { background: hsla(var(--interactive-accent-hsl), 0.2); color: var(--text-normal); }
+.notepad-sidebar .np-editor .cm-completionMatchedText { text-decoration: none; color: var(--text-accent); font-weight: var(--font-semibold); }
+.notepad-sidebar .np-editor .cm-minimap-gutter { border-left: 1px solid var(--np-gutter-border); background: var(--np-bg); }
+.notepad-sidebar .np-editor .cm-minimap-overlay { background: var(--np-fg); opacity: 0.08; }
+.notepad-sidebar .np-editor .np-diff-gap-after { box-shadow: inset 0 -2px 0 rgb(var(--np-diff-chg)); }

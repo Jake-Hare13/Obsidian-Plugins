@@ -18,6 +18,13 @@ export interface NotepadTab {
 	dirty: boolean;
 	/** Show rendered Markdown instead of the editor. */
 	preview: boolean;
+	/** Line endings to write when saving. */
+	eol: "LF" | "CRLF";
+	/** Follow mode (tail -f): read-only, reloads and scrolls to the end when the file changes. */
+	follow?: boolean;
+	/** Highlighted tokens (styles 1–5) and bookmarked line numbers, kept per tab. */
+	styleTokens?: unknown;
+	bookmarks?: number[];
 	cursor: number;
 	scrollTop: number;
 }
@@ -150,6 +157,10 @@ export default class NotepadSidebarPlugin extends Plugin {
 				fenced: !!t.fenced,
 				dirty: !!t.dirty,
 				preview: !!t.preview,
+				eol: (t.eol === "CRLF" ? "CRLF" : "LF") as "LF" | "CRLF",
+				follow: !!t.follow && !!t.filePath,
+				styleTokens: t.styleTokens,
+				bookmarks: Array.isArray(t.bookmarks) ? t.bookmarks.filter((n: unknown) => typeof n === "number") : [],
 				cursor: t.cursor ?? 0,
 				scrollTop: t.scrollTop ?? 0,
 			}));
@@ -199,6 +210,10 @@ export default class NotepadSidebarPlugin extends Plugin {
 			fenced: init.fenced ?? false,
 			dirty: init.dirty ?? false,
 			preview: init.preview ?? false,
+			eol: init.eol ?? this.settings.defaultEol,
+			follow: init.follow ?? false,
+			styleTokens: init.styleTokens,
+			bookmarks: init.bookmarks ?? [],
 			cursor: init.cursor ?? 0,
 			scrollTop: 0,
 		};
@@ -283,21 +298,27 @@ export default class NotepadSidebarPlugin extends Plugin {
 	private serialize(tab: NotepadTab, path: string): { text: string; fenced: boolean } {
 		const isMd = path.toLowerCase().endsWith(".md");
 		const fenced = isMd && tab.language !== "markdown" && tab.language !== "plaintext";
-		if (!fenced) return { text: tab.content, fenced };
+		const eol = (s: string) => (tab.eol === "CRLF" ? s.replace(/\r?\n/g, "\r\n") : s);
+		if (!fenced) return { text: eol(tab.content), fenced };
 		const body = tab.content.replace(/\n+$/, "");
 		const fence = body.includes("```") ? "~~~~" : "```";
-		return { text: `${fence}${getLanguage(tab.language).fence}\n${body}\n${fence}\n`, fenced };
+		return { text: eol(`${fence}${getLanguage(tab.language).fence}\n${body}\n${fence}\n`), fenced };
 	}
 
-	parseFile(file: TFile, text: string): { content: string; language: string; fenced: boolean } {
+	parseFile(file: TFile, raw: string): { content: string; language: string; fenced: boolean; eol: "LF" | "CRLF" } {
+		// Detect line endings (majority wins), then work with \n internally.
+		const crlf = (raw.match(/\r\n/g) ?? []).length;
+		const lf = (raw.match(/\n/g) ?? []).length - crlf;
+		const eol: "LF" | "CRLF" = crlf > lf ? "CRLF" : "LF";
+		const text = raw.replace(/\r\n?/g, "\n");
 		const ext = file.extension.toLowerCase();
-		if (ext !== "md") return { content: text, language: languageFromExtension(ext), fenced: false };
+		if (ext !== "md") return { content: text, language: languageFromExtension(ext), fenced: false, eol };
 		// A note that is exactly one fenced code block came from the notepad — unwrap it.
 		const m = /^(```|~~~~?)([\w#+.-]*)[^\n]*\n([\s\S]*?)\n\1\s*$/.exec(text);
 		if (m && !m[3].split("\n").some((l) => l.startsWith(m[1]))) {
-			return { content: m[3], language: languageFromExtension(m[2]), fenced: true };
+			return { content: m[3], language: languageFromExtension(m[2]), fenced: true, eol };
 		}
-		return { content: text, language: "markdown", fenced: false };
+		return { content: text, language: "markdown", fenced: false, eol };
 	}
 
 	/** Create a folder and any missing parents. */
@@ -452,7 +473,7 @@ export default class NotepadSidebarPlugin extends Plugin {
 		view?.flush();
 		const text = await this.app.vault.read(f);
 		for (const tab of tabs) {
-			if (tab.dirty) continue; // never clobber unsaved edits
+			if (tab.dirty && !tab.follow) continue; // never clobber unsaved edits (follow mode always reloads)
 			if (this.serialize(tab, f.path).text === text) continue; // our own write
 			const parsed = this.parseFile(f, text);
 			if (view) view.replaceTabContent(tab.id, parsed.content);
