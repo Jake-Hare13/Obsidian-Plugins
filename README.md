@@ -10,7 +10,7 @@ Plugins for [Obsidian](https://obsidian.md). Each plugin lives in its own folder
 
 ## Installing a plugin
 
-1. Open the [Releases](https://github.com/Jake-Hare13/Obsidian-Plugins/releases) page and download the zip for the plugin you want, e.g. `notepad-sidebar-1.2.0.zip`.
+1. Open the [Releases](https://github.com/Jake-Hare13/Obsidian-Plugins/releases) page and download the zip for the plugin you want, e.g. `notepad-sidebar-1.2.1.zip`.
 2. Unzip it into your vault's `.obsidian/plugins/` folder. In Obsidian, *Settings → Community plugins → folder icon* opens that folder.
 3. In *Settings → Community plugins*, refresh the list and enable the plugin.
 
@@ -23,7 +23,7 @@ Each plugin's README has the full details.
 ├── notepad-sidebar/          Notepad Sidebar plugin (source, README, screenshots)
 └── .github/workflows/
     ├── build.yml             Builds every plugin on pull requests and pushes to main
-    └── release-*.yml         Publishes a plugin's release when its tag is pushed
+    └── release-*.yml         Publishes a plugin's release when its version is bumped on main
 ```
 
-Releases are tagged per plugin, as `<plugin-folder>-<version>` (for example `notepad-sidebar-1.2.0`), so plugins can be released independently.
+Releases are tagged per plugin, as `<plugin-folder>-<version>` (for example `notepad-sidebar-1.2.1`), so plugins can be released independently. A release is published automatically when a plugin's version is bumped on `main`.
