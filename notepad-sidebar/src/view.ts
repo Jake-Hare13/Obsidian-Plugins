@@ -28,6 +28,7 @@ import { LanguageModal, OpenFileModal, askSavePath, choose, prompt } from "./mod
 import { FilesPanel } from "./files-panel";
 import { appIcon, icon, newMenu } from "./ui";
 import { nonMarkdownProblems } from "./compat";
+import { appendToToday, buildDailyEntry, dailyNotesAvailable } from "./daily-note";
 
 export const VIEW_TYPE_NOTEPAD = "notepad-sidebar-view";
 
@@ -931,6 +932,57 @@ export class NotepadView extends ItemView {
 		if (file instanceof TFile) await this.plugin.convertToNote(file);
 	}
 
+	private hasSelection(): boolean {
+		return !!this.editor && !this.isPreview() && this.editor.state.selection.ranges.some((r) => !r.empty);
+	}
+
+	/**
+	 * Append the tab (or, for the active tab, the selected text) to today's daily note, creating the note from
+	 * the user's daily-note template if it doesn't exist yet.
+	 */
+	async appendToDailyNote(id: string) {
+		this.flush();
+		const tab = this.session.tabs.find((t) => t.id === id);
+		if (!tab) return;
+		if (!dailyNotesAvailable()) {
+			new Notice("Turn on the Daily notes core plugin (Settings → Core plugins) or Periodic Notes to use this.", 8000);
+			return;
+		}
+		let text = tab.content;
+		if (id === this.activeTab.id && this.editor && this.hasSelection()) {
+			const st = this.editor.state;
+			text = st.selection.ranges
+				.filter((r) => !r.empty)
+				.map((r) => st.sliceDoc(r.from, r.to))
+				.join("\n");
+		}
+		if (!text.trim()) {
+			new Notice("Nothing to append: the tab is empty.");
+			return;
+		}
+		const s = this.plugin.settings;
+		const file = tab.filePath ? this.app.vault.getAbstractFileByPath(tab.filePath) : null;
+		const lang = getLanguage(tab.language);
+		try {
+			const note = await appendToToday(
+				this.app,
+				buildDailyEntry({
+					text,
+					fence: lang.id === "plaintext" ? "" : lang.fence || lang.id,
+					title: tab.title,
+					link: file instanceof TFile ? this.app.fileManager.generateMarkdownLink(file, "") : null,
+					addHeader: s.dailyAddHeader,
+					timeFormat: s.dailyTimeFormat,
+				}),
+				s.dailyHeading
+			);
+			new Notice(`Appended to ${note.basename}`);
+			if (s.dailyOpenAfter) await this.app.workspace.getLeaf(false).openFile(note);
+		} catch (e) {
+			new Notice(`Couldn't append to the daily note: ${(e as Error).message}`);
+		}
+	}
+
 	/** Open the tab's file outside the notepad, in Obsidian (notes) or the system app (other files). */
 	private openLinkedFile(path: string) {
 		const f = this.app.vault.getAbstractFileByPath(path);
@@ -1044,6 +1096,13 @@ export class NotepadView extends ItemView {
 		m.addItem((i) => i.setSection("file").setTitle("Save as…").setIcon("save").onClick(() => this.saveTab(tab.id, true)));
 		m.addItem((i) => i.setSection("file").setTitle("Rename tab…").setIcon("pencil").onClick(() => this.renameTab(tab.id)));
 		m.addItem((i) => i.setSection("file").setTitle("Duplicate tab").setIcon("copy-plus").onClick(() => this.duplicateTab(tab.id)));
+		m.addItem((i) =>
+			i
+				.setSection("file")
+				.setTitle(this.hasSelection() ? "Append selection to today's daily note" : "Append to today's daily note")
+				.setIcon("calendar-plus")
+				.onClick(() => this.appendToDailyNote(tab.id))
+		);
 		if (tab.filePath)
 			m.addItem((i) =>
 				i.setSection("file").setTitle(tab.filePath!.endsWith(".md") ? "Open in Obsidian" : "Open in default app").setIcon("external-link").onClick(() => this.openLinkedFile(tab.filePath!))
@@ -1081,6 +1140,7 @@ export class NotepadView extends ItemView {
 		m.addItem((i) => i.setSection("file").setTitle("Rename…").setIcon("pencil").onClick(() => this.renameTab(id)));
 		m.addItem((i) => i.setSection("file").setTitle("Duplicate").setIcon("copy-plus").onClick(() => this.duplicateTab(id)));
 		m.addItem((i) => i.setSection("file").setTitle("Copy reference").setIcon("link").onClick(() => this.copyReference(id)));
+		m.addItem((i) => i.setSection("file").setTitle("Append to today's daily note").setIcon("calendar-plus").onClick(() => this.appendToDailyNote(id)));
 		if (tab.filePath && !tab.filePath.toLowerCase().endsWith(".md"))
 			m.addItem((i) =>
 				i.setSection("file").setTitle("Convert to Obsidian note (.md)").setIcon("file-text").onClick(() => this.convertTabToNote(id))

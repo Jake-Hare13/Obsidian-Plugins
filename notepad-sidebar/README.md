@@ -31,6 +31,7 @@ A Notepad++-style tabbed scratchpad that lives in Obsidian's sidebar. Tabs survi
 - **Notes directory panel** listing every saved note with its language, size, line count and when it was last changed.
 - **Source / Reading toggle** that renders Markdown tabs with Obsidian's own renderer.
 - **Copy reference**: copies a `[[link]]` to the tab's file, ready to paste into any note.
+- **Append to today's daily note**: sends a tab, or just the selected text, to your daily note, under a heading you choose.
 - **Open files from Obsidian in the notepad**, or in Notepad++, VS Code, Sublime Text or your system's default app.
 - A full code editor: multi-cursor, rectangular selection, find and replace (with match case, whole word and regex), folding, bracket matching, and per-tab undo history.
 
@@ -200,6 +201,17 @@ Click **Split view** in the toolbar, or press `Ctrl/Cmd+\`, to show a second tab
 
 The split, its size and its direction are remembered across restarts.
 
+### Append to today's daily note
+
+Right-click a tab, or use **More (…)**, and choose **Append to today's daily note**. You can also run the command from the palette and give it a hotkey.
+
+- **What gets appended:** the selected text if anything is selected, otherwise the whole tab.
+- **Format:** code is wrapped in a code block for its language. A line like `**14:05** · [[deploy.sh]]` goes above it, with a link if the tab is saved.
+- **Where it goes:** to the end of the note, or under a heading you set (e.g. `## Notepad`). The heading is created if it's missing.
+- **Which note:** today's note, created from your template if it doesn't exist yet. The date format, folder and template come from the **Daily notes** core plugin, or from **Periodic Notes** if you use that.
+
+Configure it under *Settings → Notepad Sidebar → Daily note*.
+
 ## Opening files from Obsidian
 
 By default, clicking these in Obsidian's **file explorer**, or following a `[[link]]` to them, opens them in the notepad instead of elsewhere:
@@ -269,6 +281,9 @@ You can turn these warnings off with *Show tips about non-Markdown files*.
 | Open files with | Notepad Sidebar | See [Opening files from Obsidian](#opening-files-from-obsidian) |
 | Text and code files / Notes in the notes folder | On / On | Which files are redirected |
 | Notes folder | `Notepad` | Where tabs are saved. **Changing it renames the folder in your vault** and updates links; if a folder with the new name already exists, new saves go there instead |
+| Append under heading | *(end of note)* | Heading that daily-note appends go under, e.g. `## Notepad` |
+| Add a time and title line / Time format | On / `HH:mm` | The line above each appended block |
+| Open the daily note after appending | Off | |
 | Save format | Markdown note | Default format offered in the save dialog |
 | Show tips about non-Markdown files | On | Warnings when `.txt`/`.sh`… files would be hidden or not synced. See [Mobile, sync and non-Markdown files](#mobile-sync-and-non-markdown-files) |
 | Auto-save linked files | Off | Keep writing changes to a tab's file automatically after its first save |
@@ -318,6 +333,7 @@ Search for "Notepad Sidebar" in the command palette. You can assign your own hot
 - Open current file in notepad
 - Send selection to new notepad tab (also in the editor's right-click menu)
 - Save current tab to notes folder / Save current tab as…
+- Append current tab (or selection) to today's daily note
 - Close current tab
 - Toggle split view
 - Next tab / Previous tab
