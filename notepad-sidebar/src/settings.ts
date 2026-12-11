@@ -38,6 +38,11 @@ export interface NotepadSettings {
 	openNotesFolderNotes: boolean;
 	// Non-Markdown files
 	showFormatTips: boolean;
+	// Daily note
+	dailyHeading: string;
+	dailyAddHeader: boolean;
+	dailyTimeFormat: string;
+	dailyOpenAfter: boolean;
 }
 
 export const DEFAULT_SETTINGS: NotepadSettings = {
@@ -66,6 +71,10 @@ export const DEFAULT_SETTINGS: NotepadSettings = {
 	openTextFiles: true,
 	openNotesFolderNotes: true,
 	showFormatTips: true,
+	dailyHeading: "",
+	dailyAddHeader: true,
+	dailyTimeFormat: "HH:mm",
+	dailyOpenAfter: false,
 };
 
 export const COLOR_SCHEMES: Record<ColorScheme, string> = {
@@ -295,6 +304,32 @@ export class NotepadSettingTab extends PluginSettingTab {
 				"openNotesFolderNotes"
 			);
 		}
+
+		new Setting(containerEl).setName("Daily note").setHeading();
+
+		new Setting(containerEl)
+			.setName("Append under heading")
+			.setDesc(
+				"Where \"Append to today's daily note\" adds text, e.g. \"## Notepad\". The heading is created if it's missing. " +
+					"Leave empty to add to the end of the note. Uses your Daily notes (or Periodic Notes) date format, folder and template."
+			)
+			.addText((txt) =>
+				txt.setPlaceholder("End of note").setValue(s.dailyHeading).onChange(async (v) => {
+					s.dailyHeading = v;
+					await save();
+				})
+			);
+		toggle("Add a time and title line", "Puts e.g. \"**14:05** · rotate-logs\" above each appended block, linking the file if the tab is saved.", "dailyAddHeader");
+		new Setting(containerEl)
+			.setName("Time format")
+			.setDesc("Moment.js format for that line, e.g. HH:mm or h:mm A.")
+			.addText((txt) =>
+				txt.setPlaceholder("HH:mm").setValue(s.dailyTimeFormat).onChange(async (v) => {
+					s.dailyTimeFormat = v.trim() || "HH:mm";
+					await save();
+				})
+			);
+		toggle("Open the daily note after appending", "", "dailyOpenAfter");
 
 		new Setting(containerEl).setName("Tabs & saving").setHeading();
 

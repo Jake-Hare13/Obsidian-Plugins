@@ -76,6 +76,14 @@ export default class NotepadSidebarPlugin extends Plugin {
 			},
 		});
 		this.addCommand({
+			id: "append-to-daily-note",
+			name: "Append current tab (or selection) to today's daily note",
+			callback: async () => {
+				const v = await this.activateView();
+				if (v) await v.appendToDailyNote(v.activeTab.id);
+			},
+		});
+		this.addCommand({
 			id: "close-tab",
 			name: "Close current tab",
 			callback: async () => {
