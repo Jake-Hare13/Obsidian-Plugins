@@ -179,13 +179,21 @@ If the tab hasn't been saved yet, you'll be asked to save it first, because a li
 
 ![Split view, stacked](docs/images/split-view.png)
 
-Click **Split view** in the toolbar, or press `Ctrl/Cmd+\`, to show a second tab under the first. Each half has its own tab:
+Click **Split view** in the toolbar, or press `Ctrl/Cmd+\`, to show a second tab under the first. Each half shows its own tab, and the half you're working in is marked with an accent bar on its header. The toolbar, status bar and shortcuts act on that half.
 
-- **Switching halves**: click into a half to make it the active one. The toolbar, status bar and shortcuts act on the half you're working in, and its header is marked with an accent bar.
-- **Tabs**: clicking a tab opens it in the active half. If that tab is already showing in the other half, the other half becomes active instead. A tab's right-click menu also has **Show in other pane**.
-- **Resizing**: drag the divider between the halves.
-- **Closing**: the **×** in a half's header closes that half; its tab stays open in the tab bar. Clicking **Split view** again also closes the split.
-- **Side by side**: choose **More (…) → Split side by side**. This works well when the notepad is in a wide pane.
+**Choosing what each half shows:**
+
+- **Pane header**: click a half's header (the tab name with ▾) and pick any tab. Picking the tab that's in the other half **swaps** the two.
+- **Drag** a tab from the tab bar onto either half.
+- **Alt-click** a tab to open it in the other half.
+- **Right-click** a tab and choose **Show in other pane**, or **Swap panes** for the tab you're on.
+- **Plain click** on a tab opens it in the half you're working in. If that tab is already showing in the other half, the other half becomes the active one instead.
+
+**Resizing and closing:**
+
+- Drag the divider between the halves to resize them.
+- The **×** in a half's header closes that half; its tab stays open in the tab bar. Clicking **Split view** again also closes the split.
+- **More (…) → Split side by side** puts the halves next to each other. This works well when the notepad is in a wide pane.
 
 ![Split view, side by side](docs/images/split-side-by-side.png)
 
@@ -331,17 +339,14 @@ The CodeMirror 6 core is provided by Obsidian at runtime (marked `external` in `
 
 ## Publishing a release
 
-Releases are built by GitHub Actions (`.github/workflows/release-notepad-sidebar.yml` at the repository root):
+Releases are built by GitHub Actions (`.github/workflows/release-notepad-sidebar.yml` at the repository root). To publish one:
 
-1. Bump `version` in `manifest.json`, `package.json` and `versions.json`, e.g. `1.2.1`, and commit.
-2. Push a tag named `notepad-sidebar-<version>`:
+1. Bump the version in `manifest.json`, `package.json` and `versions.json`, e.g. `1.2.2`.
+2. Merge that change into `main`.
 
-   ```bash
-   git tag notepad-sidebar-1.2.1
-   git push origin notepad-sidebar-1.2.1
-   ```
+When `manifest.json` changes on `main`, the workflow builds the plugin and publishes a release tagged `notepad-sidebar-<version>`. The release has `main.js`, `manifest.json` and `styles.css` attached individually, plus `notepad-sidebar-<version>.zip` containing the same three files. If a release for that version already exists, nothing happens.
 
-3. The workflow checks that the tag matches `manifest.json`, builds the plugin and publishes a release with `main.js`, `manifest.json`, `styles.css` and `notepad-sidebar-<version>.zip` attached.
+You can also run it by hand: **Actions → Release Notepad Sidebar → Run workflow**.
 
 ## Troubleshooting
 

@@ -586,7 +586,8 @@ export class NotepadView extends ItemView {
 			if ((e.target as HTMLElement).closest(".np-tab-close")) {
 				e.stopPropagation();
 				this.closeTab(id);
-			} else this.switchTab(id);
+			} else if (e.altKey) this.showInOtherPane(id);
+			else this.switchTab(id);
 		});
 		el.addEventListener("auxclick", (e) => {
 			if (e.button === 1) {
@@ -1065,8 +1066,14 @@ export class NotepadView extends ItemView {
 			m.addItem((i) =>
 				i.setSection("file").setTitle(tab.filePath!.endsWith(".md") ? "Open in Obsidian" : "Open in default app").setIcon("external-link").onClick(() => this.openLinkedFile(tab.filePath!))
 			);
-		if (id !== this.activeTab.id && id !== (this.other ? this.session.split?.tabId : null))
-			m.addItem((i) => i.setSection("split").setTitle(this.other ? "Show in other pane" : "Open in split view").setIcon("rows-2").onClick(() => this.showInOtherPane(id)));
+		if (id !== (this.other ? this.session.split?.tabId : null))
+			m.addItem((i) =>
+				i
+					.setSection("split")
+					.setTitle(this.other ? (id === this.activeTab.id ? "Swap panes" : "Show in other pane") : "Open in split view")
+					.setIcon("rows-2")
+					.onClick(() => this.showInOtherPane(id))
+			);
 		m.addItem((i) => i.setSection("close").setTitle("Close").setIcon("x").onClick(() => this.closeTab(id)));
 		m.addItem((i) => i.setSection("close").setTitle("Close others").setIcon("x-circle").onClick(() => this.closeOthers(id)));
 		m.showAtMouseEvent(evt);
@@ -1089,8 +1096,10 @@ export class NotepadView extends ItemView {
 	private createPane(): Pane {
 		const el = this.panesEl.createDiv({ cls: "np-pane" });
 		const head = el.createDiv({ cls: "np-pane-head" });
-		head.createSpan({ cls: "np-tab-dirty" });
-		const headTitle = head.createSpan({ cls: "np-pane-title" });
+		const switcher = head.createDiv({ cls: "np-pane-switch", attr: { "aria-label": "Choose the tab this pane shows", role: "button" } });
+		switcher.createSpan({ cls: "np-tab-dirty" });
+		const headTitle = switcher.createSpan({ cls: "np-pane-title" });
+		icon(switcher.createSpan({ cls: "np-pane-chevron" }), "chevron-down");
 		const close = head.createDiv({ cls: "np-pane-close clickable-icon", attr: { "aria-label": "Close this pane" } });
 		icon(close, "x");
 		const editorHost = el.createDiv({ cls: "np-editor" });
@@ -1103,6 +1112,25 @@ export class NotepadView extends ItemView {
 		this.registerDomEvent(close, "click", (e: MouseEvent) => {
 			e.stopPropagation();
 			this.closePane(pane);
+		});
+		this.registerDomEvent(switcher, "click", (e: MouseEvent) => this.showPaneTabMenu(e, pane));
+
+		// Drop a tab from the tab bar onto a pane to show it there.
+		this.registerDomEvent(el, "dragover", (e: DragEvent) => {
+			if (!this.other || !e.dataTransfer?.types.includes("text/np-tab")) return;
+			e.preventDefault();
+			el.addClass("is-drop-target");
+		});
+		this.registerDomEvent(el, "dragleave", (e: DragEvent) => {
+			if (!el.contains(e.relatedTarget as Node)) el.removeClass("is-drop-target");
+		});
+		this.registerDomEvent(el, "drop", (e: DragEvent) => {
+			el.removeClass("is-drop-target");
+			const id = e.dataTransfer?.getData("text/np-tab");
+			if (!id || !this.other) return;
+			e.preventDefault();
+			e.stopPropagation();
+			this.setPaneTab(pane, id);
 		});
 		this.registerDomEvent(previewEl, "click", (e: MouseEvent) => {
 			const a = (e.target as HTMLElement).closest("a.internal-link");
@@ -1137,18 +1165,88 @@ export class NotepadView extends ItemView {
 
 	/** Put a tab into the other pane (opening the split if needed), keeping focus where it is. */
 	private showInOtherPane(id: string) {
-		if (!this.other) {
-			this.flush();
-			this.session.split = { tabId: id, ratio: this.session.split?.ratio ?? 0.5 };
-			this.openOtherPane();
-		} else {
-			this.flush();
-			this.session.split!.tabId = id;
-			this.loadOtherPane();
+		if (this.other) {
+			this.setPaneTab(this.other, id);
+			return;
 		}
+		this.flush();
+		const tabs = this.session.tabs;
+		if (id === this.activeTab.id) {
+			// Splitting the active tab: it moves to the new pane and this pane shows a neighbour.
+			const i = tabs.findIndex((t) => t.id === id);
+			let keep = tabs[i + 1] ?? tabs[i - 1];
+			if (!keep) {
+				keep = this.plugin.createTab();
+				tabs.push(keep);
+			}
+			this.session.activeTabId = keep.id;
+			this.loadActiveIntoEditor();
+		}
+		this.session.split = { tabId: id, ratio: this.session.split?.ratio ?? 0.5 };
+		this.openOtherPane();
 		this.updatePaneChrome();
 		this.renderTabs();
+		this.applyMode();
+		this.updateStatus(true);
 		this.plugin.requestPersist();
+	}
+
+	/**
+	 * Show a tab in a specific pane. If that tab is showing in the other pane, the two panes swap tabs,
+	 * so the same tab is never open twice.
+	 */
+	private setPaneTab(pane: Pane, id: string) {
+		const s = this.session;
+		if (!this.other || !s.split) {
+			if (pane === this.pane) this.switchTab(id);
+			return;
+		}
+		if (!s.tabs.some((t) => t.id === id)) return;
+		const isFocused = pane === this.pane;
+		const current = isFocused ? s.activeTabId : s.split.tabId;
+		if (id === current) return;
+		this.flush();
+		const opposite = isFocused ? s.split.tabId : s.activeTabId;
+		if (id === opposite) {
+			// The tab is in the other pane: the two panes trade tabs.
+			const a = s.activeTabId!;
+			s.activeTabId = s.split.tabId;
+			s.split.tabId = a;
+		} else if (isFocused) s.activeTabId = id;
+		else s.split.tabId = id;
+		this.loadActiveIntoEditor();
+		this.loadOtherPane();
+		this.renderTabs();
+		this.applyMode();
+		this.updateStatus(true);
+		this.plugin.requestPersist();
+	}
+
+	private showPaneTabMenu(evt: MouseEvent, pane: Pane) {
+		evt.stopPropagation();
+		const s = this.session;
+		const mine = pane === this.pane ? s.activeTabId : s.split?.tabId;
+		const theirs = pane === this.pane ? s.split?.tabId : s.activeTabId;
+		const m = newMenu();
+		for (const t of s.tabs) {
+			m.addItem((i) => {
+				i.setTitle(t.id === theirs ? `${t.title}  (other pane — swap)` : t.title)
+					.setChecked(t.id === mine)
+					.onClick(() => this.setPaneTab(pane, t.id));
+				if (t.id === theirs) i.setIcon("arrow-up-down");
+			});
+		}
+		m.addSeparator();
+		m.addItem((i) =>
+			i.setTitle("New tab here").setIcon("file-plus").onClick(() => {
+				this.flush();
+				const tab = this.plugin.createTab();
+				s.tabs.push(tab);
+				this.setPaneTab(pane, tab.id);
+			})
+		);
+		m.addItem((i) => i.setTitle("Close this pane").setIcon("x").onClick(() => this.closePane(pane)));
+		m.showAtMouseEvent(evt);
 	}
 
 	private openOtherPane() {

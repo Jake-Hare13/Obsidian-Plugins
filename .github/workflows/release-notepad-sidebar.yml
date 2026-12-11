@@ -1,9 +1,13 @@
 name: Release Notepad Sidebar
 
+# Publishes a release whenever notepad-sidebar/manifest.json changes on main
+# (i.e. the version was bumped), or when run by hand from the Actions tab.
 on:
   push:
-    tags:
-      - "notepad-sidebar-*"
+    branches: [main]
+    paths:
+      - "notepad-sidebar/manifest.json"
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -23,33 +27,42 @@ jobs:
           cache: npm
           cache-dependency-path: notepad-sidebar/package-lock.json
 
-      - name: Install
-        run: npm ci
-
-      - name: Check the tag matches manifest.json
-        run: |
-          TAG_VERSION="${GITHUB_REF_NAME#notepad-sidebar-}"
-          MANIFEST_VERSION=$(node -p "require('./manifest.json').version")
-          if [ "$TAG_VERSION" != "$MANIFEST_VERSION" ]; then
-            echo "::error::Tag version $TAG_VERSION doesn't match manifest.json version $MANIFEST_VERSION"
-            exit 1
-          fi
-          echo "VERSION=$MANIFEST_VERSION" >> "$GITHUB_ENV"
-
-      - name: Build
-        run: npm run build
-
-      - name: Package
-        run: |
-          mkdir -p dist/notepad-sidebar
-          cp main.js manifest.json styles.css dist/notepad-sidebar/
-          (cd dist && zip -r "notepad-sidebar-${VERSION}.zip" notepad-sidebar)
-
-      - name: Publish release
+      - name: Read version
+        id: version
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" \
+          VERSION=$(node -p "require('./manifest.json').version")
+          TAG="notepad-sidebar-${VERSION}"
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          echo "TAG=$TAG" >> "$GITHUB_ENV"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release $TAG already exists; nothing to do."
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Install
+        if: steps.version.outputs.exists != 'true'
+        run: npm ci
+
+      - name: Build
+        if: steps.version.outputs.exists != 'true'
+        run: npm run build
+
+      - name: Package
+        if: steps.version.outputs.exists != 'true'
+        run: |
+          mkdir -p dist
+          # Files at the top level of the zip, ready to drop into .obsidian/plugins/notepad-sidebar/
+          zip -j "dist/notepad-sidebar-${VERSION}.zip" main.js manifest.json styles.css
+
+      - name: Publish release
+        if: steps.version.outputs.exists != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$TAG" \
             main.js manifest.json styles.css "dist/notepad-sidebar-${VERSION}.zip" \
+            --target "$GITHUB_SHA" \
             --title "Notepad Sidebar ${VERSION}" \
             --generate-notes
