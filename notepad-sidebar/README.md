@@ -39,10 +39,10 @@ The plugin is three files: `main.js`, `manifest.json` and `styles.css`. Pick whi
 
 ### Option 1: Manual install (any vault)
 
-1. Download `notepad-sidebar-<version>.zip` from the [Releases](https://github.com/Jake-Hare13/Obsidian-Plugins/releases) page and unzip it. You should get a folder named `notepad-sidebar` containing the three files.
+1. Download `notepad-sidebar-<version>.zip` from the [Releases](https://github.com/Jake-Hare13/Obsidian-Plugins/releases) page. It contains `main.js`, `manifest.json` and `styles.css`.
 2. In Obsidian, open **Settings → Community plugins**. If **Restricted mode** is on, turn it off.
 3. Click the **folder icon** next to *Installed plugins*. This opens `<your vault>/.obsidian/plugins/`, creating it if needed.
-4. Copy the whole `notepad-sidebar` folder in, so you end up with:
+4. Create a folder named `notepad-sidebar` there and extract the zip into it, so you end up with:
 
    ```text
    <your vault>/
@@ -70,7 +70,7 @@ The plugin works on Obsidian for iOS and Android. Put the same `notepad-sidebar`
 
 ## Updating
 
-Replace **only** `main.js`, `manifest.json` and `styles.css` in `.obsidian/plugins/notepad-sidebar/`. Then turn the plugin off and on again, or restart Obsidian.
+Extract the new zip's three files (`main.js`, `manifest.json`, `styles.css`) into `.obsidian/plugins/notepad-sidebar/`, replacing the old ones. Then turn the plugin off and on again, or restart Obsidian.
 
 > ⚠️ **Don't delete the whole `notepad-sidebar` folder when updating.** It also holds `data.json`, which stores your settings and every tab you haven't saved to a file. Notes you *have* saved live in your notes folder and are never affected. If you're unsure, copy `data.json` somewhere safe first.
 
@@ -341,7 +341,7 @@ Releases are built by GitHub Actions (`.github/workflows/release-notepad-sidebar
    git push origin notepad-sidebar-1.2.1
    ```
 
-3. The workflow checks that the tag matches `manifest.json`, builds the plugin and publishes a release with `main.js`, `manifest.json`, `styles.css` and `notepad-sidebar-<version>.zip` attached.
+3. The workflow checks that the tag matches `manifest.json`, builds the plugin and publishes a release with `main.js`, `manifest.json`, `styles.css` attached individually, plus `notepad-sidebar-<version>.zip` containing the same three files.
 
 ## Troubleshooting
 

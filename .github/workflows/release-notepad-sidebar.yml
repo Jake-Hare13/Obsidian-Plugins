@@ -41,9 +41,9 @@ jobs:
 
       - name: Package
         run: |
-          mkdir -p dist/notepad-sidebar
-          cp main.js manifest.json styles.css dist/notepad-sidebar/
-          (cd dist && zip -r "notepad-sidebar-${VERSION}.zip" notepad-sidebar)
+          mkdir -p dist
+          # Files at the top level of the zip, ready to drop into .obsidian/plugins/notepad-sidebar/
+          zip -j "dist/notepad-sidebar-${VERSION}.zip" main.js manifest.json styles.css
 
       - name: Publish release
         env:

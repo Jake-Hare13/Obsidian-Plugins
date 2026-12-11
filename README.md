@@ -10,8 +10,8 @@ Plugins for [Obsidian](https://obsidian.md). Each plugin lives in its own folder
 
 ## Installing a plugin
 
-1. Open the [Releases](https://github.com/Jake-Hare13/Obsidian-Plugins/releases) page and download the zip for the plugin you want, e.g. `notepad-sidebar-1.2.0.zip`.
-2. Unzip it into your vault's `.obsidian/plugins/` folder. In Obsidian, *Settings → Community plugins → folder icon* opens that folder.
+1. Open the [Releases](https://github.com/Jake-Hare13/Obsidian-Plugins/releases) page and download the zip for the plugin you want, e.g. `notepad-sidebar-1.2.0.zip`. It contains the plugin's `main.js`, `manifest.json` and `styles.css`.
+2. Extract those files into `.obsidian/plugins/<plugin-folder>/` in your vault, e.g. `.obsidian/plugins/notepad-sidebar/`. In Obsidian, *Settings → Community plugins → folder icon* opens the `plugins` folder.
 3. In *Settings → Community plugins*, refresh the list and enable the plugin.
 
 Each plugin's README has the full details.
