@@ -27,6 +27,7 @@ import { COLOR_SCHEMES } from "./settings";
 import { LanguageModal, OpenFileModal, askSavePath, choose, prompt } from "./modals";
 import { FilesPanel } from "./files-panel";
 import { appIcon, icon, newMenu } from "./ui";
+import { nonMarkdownProblems } from "./compat";
 
 export const VIEW_TYPE_NOTEPAD = "notepad-sidebar-view";
 
@@ -862,6 +863,7 @@ export class NotepadView extends ItemView {
 				language: getLanguage(tab.language),
 				currentPath: tab.filePath,
 				sanitize: (s) => this.plugin.sanitizeName(s),
+				showFormatTips: this.plugin.settings.showFormatTips,
 			});
 			if (!picked) return false;
 			path = picked;
@@ -878,7 +880,16 @@ export class NotepadView extends ItemView {
 		this.updateStatus(false);
 		this.plugin.requestPersist();
 		this.files.scheduleRefresh();
-		if (firstSave || saveAs) new Notice(`Saved to ${path}`);
+		if (firstSave || saveAs) {
+			const problems = !path.toLowerCase().endsWith(".md") && this.plugin.settings.showFormatTips ? nonMarkdownProblems(this.app) : [];
+			if (problems.length)
+				new Notice(
+					`Saved to ${path}.\nHeads up: non-Markdown files are ${problems.join(" and ")} here. ` +
+						"See Settings → Notepad Sidebar → Non-Markdown files.",
+					10000
+				);
+			else new Notice(`Saved to ${path}`);
+		}
 		return true;
 	}
 
@@ -910,6 +921,14 @@ export class NotepadView extends ItemView {
 		const tab = this.activeTab;
 		await navigator.clipboard.writeText(tab.content);
 		new Notice(`Copied ${tab.title}`);
+	}
+
+	private async convertTabToNote(id: string) {
+		this.flush();
+		const tab = this.session.tabs.find((t) => t.id === id);
+		const file = tab?.filePath ? this.app.vault.getAbstractFileByPath(tab.filePath) : null;
+		if (tab?.dirty && tab.filePath) await this.saveTab(id, false);
+		if (file instanceof TFile) await this.plugin.convertToNote(file);
 	}
 
 	/** Open the tab's file outside the notepad, in Obsidian (notes) or the system app (other files). */
@@ -1062,6 +1081,10 @@ export class NotepadView extends ItemView {
 		m.addItem((i) => i.setSection("file").setTitle("Rename…").setIcon("pencil").onClick(() => this.renameTab(id)));
 		m.addItem((i) => i.setSection("file").setTitle("Duplicate").setIcon("copy-plus").onClick(() => this.duplicateTab(id)));
 		m.addItem((i) => i.setSection("file").setTitle("Copy reference").setIcon("link").onClick(() => this.copyReference(id)));
+		if (tab.filePath && !tab.filePath.toLowerCase().endsWith(".md"))
+			m.addItem((i) =>
+				i.setSection("file").setTitle("Convert to Obsidian note (.md)").setIcon("file-text").onClick(() => this.convertTabToNote(id))
+			);
 		if (tab.filePath)
 			m.addItem((i) =>
 				i.setSection("file").setTitle(tab.filePath!.endsWith(".md") ? "Open in Obsidian" : "Open in default app").setIcon("external-link").onClick(() => this.openLinkedFile(tab.filePath!))

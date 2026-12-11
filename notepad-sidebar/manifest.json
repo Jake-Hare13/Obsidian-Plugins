@@ -1,7 +1,7 @@
 {
 	"id": "notepad-sidebar",
 	"name": "Notepad Sidebar",
-	"version": "1.2.1",
+	"version": "1.2.2",
 	"minAppVersion": "1.5.0",
 	"description": "A Notepad++-style tabbed scratchpad in the sidebar: tabs persist across restarts, syntax highlighting for 35 languages, colour schemes, and saving to a notes folder.",
 	"author": "Jake",

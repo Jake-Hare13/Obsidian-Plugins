@@ -13,6 +13,7 @@ A Notepad++-style tabbed scratchpad that lives in Obsidian's sidebar. Tabs survi
 - [Using the notepad](#using-the-notepad)
 - [Split view](#split-view)
 - [Opening files from Obsidian](#opening-files-from-obsidian)
+- [Mobile, sync and non-Markdown files](#mobile-sync-and-non-markdown-files)
 - [Settings](#settings)
 - [Keyboard shortcuts](#keyboard-shortcuts)
 - [Where your data lives](#where-your-data-lives)
@@ -224,6 +225,31 @@ Two toggles control which files are redirected: **Text and code files** and **No
 
 The Notepad++, VS Code and Sublime Text options look for the app in its standard install locations. If yours is installed somewhere else, use **Custom command**.
 
+## Mobile, sync and non-Markdown files
+
+Obsidian treats files that aren't Markdown notes (`.txt`, `.sh`, `.sql`, `.log`…) differently from notes, in two ways:
+
+| Setting | Where | If it's off |
+| --- | --- | --- |
+| **Detect all file extensions** | *Settings → Files and links*, on **each device** | The file explorer hides these files. They exist, but you can't see them. |
+| **Other file types** | *Settings → Sync → Selective sync*, on **each device** (Obsidian Sync only) | These files are never copied to your other devices. |
+
+So a `.txt` saved on your computer can look missing on your phone: either it never synced, or the phone's file explorer is hiding it. iCloud, Git and other sync tools copy every file, so with those only the first setting matters.
+
+The plugin checks both settings for you:
+
+- **Plugin settings → Non-Markdown files** shows whether each one is on, with buttons to turn on file detection and to open Sync settings.
+- **The save dialog** warns you when you pick a non-Markdown format that would be hidden or not synced, and offers to save as a note instead.
+- **The notes directory** shows a banner when files in the folder are affected.
+
+![Non-Markdown files banner](docs/images/nonmarkdown-banner.png)
+
+**The simplest fix is to save as an Obsidian note (`.md`).** Notes always sync and show up everywhere, and code is kept in a fenced code block with highlighting. To make that the default, set *Save format* to *Markdown note*. To switch an existing file, right-click its tab or its row in the notes directory and choose **Convert to Obsidian note (.md)**. This creates the `.md` note, using the tab's language for the code block, points open tabs at it, and lets you keep or trash the original.
+
+You can turn these warnings off with *Show tips about non-Markdown files*.
+
+![Non-Markdown files settings](docs/images/settings-nonmarkdown.png)
+
 ## Settings
 
 ![Settings](docs/images/settings.png)
@@ -244,6 +270,7 @@ The Notepad++, VS Code and Sublime Text options look for the app in its standard
 | Text and code files / Notes in the notes folder | On / On | Which files are redirected |
 | Notes folder | `Notepad` | Where tabs are saved. **Changing it renames the folder in your vault** and updates links; if a folder with the new name already exists, new saves go there instead |
 | Save format | Markdown note | Default format offered in the save dialog |
+| Show tips about non-Markdown files | On | Warnings when `.txt`/`.sh`… files would be hidden or not synced. See [Mobile, sync and non-Markdown files](#mobile-sync-and-non-markdown-files) |
 | Auto-save linked files | Off | Keep writing changes to a tab's file automatically after its first save |
 | Confirm before closing unsaved tabs | On | |
 | New tab name | `new` | Prefix for new tabs: `new 1`, `new 2`… |
@@ -355,6 +382,9 @@ Check that the three files sit directly inside `.obsidian/plugins/notepad-sideba
 
 **"Failed to load plugin …" naming a different plugin.**
 The message names the plugin that failed. This plugin's ID is `notepad-sidebar`. Other errors usually come from an older, unrelated plugin.
+
+**My `.txt` / `.sh` files don't show up on my phone.**
+Usually Obsidian Sync's *Other file types* is off, so they never synced, or *Detect all file extensions* is off on the phone, so they're hidden. Both are explained in [Mobile, sync and non-Markdown files](#mobile-sync-and-non-markdown-files). The plugin's settings show the status of both, or you can convert the files to `.md` notes.
 
 **`.txt` files still open in Windows Notepad.**
 Check that *Open files with* is set to **Notepad Sidebar** and **Text and code files** is on. If the files don't show in the file explorer at all, turn on *Settings → Files and links → Detect all file extensions*.

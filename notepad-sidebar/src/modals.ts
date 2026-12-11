@@ -1,5 +1,6 @@
 import { AbstractInputSuggest, App, FuzzyMatch, FuzzySuggestModal, Modal, TFile, TFolder, normalizePath, setIcon } from "obsidian";
 import { LANGUAGES, LangDef, OPENABLE_EXTENSIONS } from "./languages";
+import { detectAllExtensions, enableDetectAllExtensions, nonMarkdownProblems, openSettingsTab, syncState } from "./compat";
 
 // ───────────────────────────── helpers ─────────────────────────────
 
@@ -49,6 +50,8 @@ export interface SaveModalOptions {
 	/** Path the tab is already linked to (saving there is not an overwrite). */
 	currentPath: string | null;
 	sanitize: (s: string) => string;
+	/** Warn when a non-Markdown format would be hidden or not synced. */
+	showFormatTips: boolean;
 }
 
 export class SaveModal extends Modal {
@@ -60,6 +63,7 @@ export class SaveModal extends Modal {
 	private warnEl!: HTMLElement;
 	private errorEl!: HTMLElement;
 	private hintEl!: HTMLElement;
+	private formatWarnEl!: HTMLElement;
 	private saveBtn!: HTMLButtonElement;
 	private nameInput!: HTMLInputElement;
 	private extChip!: HTMLElement;
@@ -138,6 +142,8 @@ export class SaveModal extends Modal {
 			this.hintEl = c.createDiv({ cls: "np-field-hint" });
 		}
 
+		this.formatWarnEl = c.createDiv({ cls: "np-format-warn" });
+
 		// Destination preview
 		const dest = c.createDiv({ cls: "np-dest" });
 		const destIcon = dest.createSpan({ cls: "np-dest-icon" });
@@ -189,10 +195,40 @@ export class SaveModal extends Modal {
 					: "Saved as a regular note you can open, link to and search in Obsidian."
 			);
 		} else {
-			this.hintEl.setText(
-				`Saved as a raw .${this.ext} file. To see it in the file explorer, turn on Settings → Files and links → Detect all file extensions.`
-			);
+			this.hintEl.setText(`Saved as a raw .${this.ext} file, exactly as typed.`);
 		}
+		this.renderFormatWarning();
+	}
+
+	private renderFormatWarning() {
+		const el = this.formatWarnEl;
+		el.empty();
+		const problems = this.format === "native" && this.o.showFormatTips ? nonMarkdownProblems(this.app) : [];
+		el.toggleClass("is-visible", problems.length > 0);
+		if (!problems.length) return;
+		setIcon(el.createSpan({ cls: "np-format-warn-icon" }), "info");
+		const body = el.createDiv();
+		body.createDiv({ text: `On this setup, .${this.ext} files are ${problems.join(" and ")}.` });
+		const actions = body.createDiv({ cls: "np-format-warn-actions" });
+		const link = (text: string, run: () => void) => {
+			const a = actions.createEl("a", { text, href: "#" });
+			a.addEventListener("click", (e) => {
+				e.preventDefault();
+				run();
+			});
+		};
+		link("Save as a note instead", () => {
+			this.format = "markdown";
+			this.modalEl.querySelectorAll(".np-seg-btn").forEach((b, i) => b.toggleClass("is-active", i === 0));
+			this.update();
+		});
+		if (detectAllExtensions(this.app) === false)
+			link("Show them in the file explorer", () => {
+				if (!enableDetectAllExtensions(this.app)) openSettingsTab(this.app, "file");
+				this.update();
+			});
+		if (syncState(this.app) === "other-off" || syncState(this.app) === "unknown")
+			link("Open Sync settings", () => openSettingsTab(this.app, "sync"));
 	}
 
 	private submit() {

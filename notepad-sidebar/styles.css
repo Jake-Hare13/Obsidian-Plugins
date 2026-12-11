@@ -734,3 +734,40 @@ body.is-mobile .notepad-sidebar .np-file-more { opacity: 1; }
 	outline-offset: -4px;
 	z-index: 4;
 }
+
+/* Non-Markdown file tips */
+.np-format-warn,
+.notepad-sidebar .np-files-banner {
+	display: none;
+	gap: 8px;
+	padding: 8px 10px;
+	font-size: var(--font-ui-smaller);
+	line-height: 1.45;
+	color: var(--text-normal);
+	background: hsla(var(--interactive-accent-hsl), 0.08);
+	border: 1px solid hsla(var(--interactive-accent-hsl), 0.25);
+	border-radius: var(--radius-m);
+}
+.np-format-warn.is-visible,
+.notepad-sidebar .np-files-banner.is-visible { display: flex; }
+.notepad-sidebar .np-files-banner { margin: 8px 8px 0; }
+.np-format-warn-icon,
+.notepad-sidebar .np-files-banner-icon { display: flex; color: var(--interactive-accent); padding-top: 1px; }
+.np-format-warn-icon svg,
+.notepad-sidebar .np-files-banner-icon svg { width: 14px; height: 14px; }
+.np-format-warn-actions,
+.notepad-sidebar .np-files-banner-actions { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 4px; }
+.np-format-warn-actions a,
+.notepad-sidebar .np-files-banner-actions a { color: var(--text-accent); text-decoration: none; }
+.np-format-warn-actions a:hover,
+.notepad-sidebar .np-files-banner-actions a:hover { text-decoration: underline; }
+.notepad-sidebar .np-files-banner-tip { color: var(--text-faint); }
+.np-settings-callout {
+	margin: 12px 0;
+	padding: 12px 16px 4px;
+	background: var(--background-secondary);
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-m);
+}
+.np-settings-callout-title { font-weight: var(--font-semibold); margin-bottom: 4px; }
+.np-settings-callout .setting-item:first-of-type { border-top: none; }
