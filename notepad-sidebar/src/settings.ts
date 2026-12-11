@@ -1,5 +1,6 @@
 import { App, Platform, PluginSettingTab, Setting } from "obsidian";
 import { EXTERNAL_TARGETS, OPEN_TARGETS, OpenTarget } from "./open-router";
+import { detectAllExtensions, enableDetectAllExtensions, openSettingsTab, syncState } from "./compat";
 import type NotepadSidebarPlugin from "./main";
 import { LANGUAGES } from "./languages";
 
@@ -35,6 +36,8 @@ export interface NotepadSettings {
 	customOpenCommand: string;
 	openTextFiles: boolean;
 	openNotesFolderNotes: boolean;
+	// Non-Markdown files
+	showFormatTips: boolean;
 }
 
 export const DEFAULT_SETTINGS: NotepadSettings = {
@@ -62,6 +65,7 @@ export const DEFAULT_SETTINGS: NotepadSettings = {
 	customOpenCommand: "",
 	openTextFiles: true,
 	openNotesFolderNotes: true,
+	showFormatTips: true,
 };
 
 export const COLOR_SCHEMES: Record<ColorScheme, string> = {
@@ -83,6 +87,67 @@ export class NotepadSettingTab extends PluginSettingTab {
 	hide(): void {
 		// Settings closed while the folder field still had focus.
 		void this.plugin.changeNotesFolder(this.pendingFolder);
+	}
+
+	/** Status and fixes for the Obsidian settings that hide or skip non-Markdown files. */
+	private renderFormatSection(containerEl: HTMLElement) {
+		const s = this.plugin.settings;
+		const app = this.app;
+		const box = containerEl.createDiv({ cls: "np-settings-callout" });
+		box.createDiv({ cls: "np-settings-callout-title", text: "Non-Markdown files (.txt, .sh, .sql…)" });
+		box.createDiv({
+			cls: "setting-item-description",
+			text:
+				"Obsidian treats these differently from notes. Your file explorer hides them unless Detect all file extensions is on, " +
+				"and Obsidian Sync only copies them to other devices when Other file types is on. Saving as an Obsidian note (.md) avoids both.",
+		});
+
+		const detect = detectAllExtensions(app);
+		new Setting(box)
+			.setName("Detect all file extensions")
+			.setDesc(
+				detect === true
+					? "On. Non-Markdown files show in the file explorer on this device."
+					: detect === false
+					? "Off on this device. Non-Markdown files are hidden from the file explorer."
+					: "Couldn't read this setting. Check Settings → Files and links."
+			)
+			.addButton((b) => {
+				if (detect === false)
+					b.setButtonText("Turn on").setCta().onClick(() => {
+						if (!enableDetectAllExtensions(app)) openSettingsTab(app, "file");
+						this.display();
+					});
+				else b.setButtonText("Open Files and links").onClick(() => openSettingsTab(app, "file"));
+			});
+
+		const sync = syncState(app);
+		new Setting(box)
+			.setName("Obsidian Sync: Other file types")
+			.setDesc(
+				sync === "not-used"
+					? "Obsidian Sync isn't on, so this doesn't apply. Other sync tools (iCloud, Git…) copy every file."
+					: sync === "other-on"
+					? "On. Non-Markdown files sync to your other devices."
+					: sync === "other-off"
+					? "Off. Non-Markdown files stay on this device. Turn it on under Selective sync on every device."
+					: "Couldn't read this setting. Check Settings → Sync → Selective sync → Other file types on every device."
+			)
+			.addButton((b) => {
+				b.setButtonText("Open Sync settings").onClick(() => openSettingsTab(app, "sync"));
+				if (sync === "not-used") b.setDisabled(true);
+				if (sync === "other-off") b.setCta();
+			});
+
+		new Setting(box)
+			.setName("Show tips about non-Markdown files")
+			.setDesc("Warn in the save dialog, after saving and in the notes directory when these files would be hidden or not synced.")
+			.addToggle((tg) =>
+				tg.setValue(s.showFormatTips).onChange(async (v) => {
+					s.showFormatTips = v;
+					await this.plugin.saveSettings();
+				})
+			);
 	}
 
 	display(): void {
@@ -272,6 +337,8 @@ export class NotepadSettingTab extends PluginSettingTab {
 						await save();
 					})
 			);
+
+		this.renderFormatSection(containerEl);
 
 		toggle(
 			"Auto-save linked files",

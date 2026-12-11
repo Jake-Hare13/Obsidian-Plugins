@@ -2,7 +2,7 @@ import { Editor, Notice, Plugin, TAbstractFile, TFile, TFolder, WorkspaceLeaf, n
 import { DEFAULT_SETTINGS, NotepadSettingTab, NotepadSettings } from "./settings";
 import { NotepadView, VIEW_TYPE_NOTEPAD } from "./view";
 import { OPENABLE_EXTENSIONS, getLanguage, languageFromExtension } from "./languages";
-import { OpenFileModal } from "./modals";
+import { OpenFileModal, choose } from "./modals";
 import { OpenRouter } from "./open-router";
 import { appIcon } from "./ui";
 
@@ -378,6 +378,55 @@ export default class NotepadSidebarPlugin extends Plugin {
 		tab.filePath = path;
 		tab.fenced = fenced;
 		tab.title = this.titleForPath(path);
+	}
+
+	/**
+	 * Turn a non-Markdown file (.txt, .sh…) into an Obsidian note: writes <name>.md (code in a fenced block),
+	 * points any tabs at the new note, and optionally moves the original to the trash.
+	 */
+	async convertToNote(file: TFile): Promise<string | null> {
+		if (file.extension.toLowerCase() === "md") return file.path;
+		const dir = file.parent && file.parent.path !== "/" ? file.parent.path + "/" : "";
+		let target = normalizePath(`${dir}${file.basename}.md`);
+		for (let n = 1; this.app.vault.getAbstractFileByPath(target); n++) target = normalizePath(`${dir}${file.basename} ${n}.md`);
+
+		const choice = await choose(
+			this.app,
+			"Convert to Obsidian note",
+			`Creates ${target}, which syncs and shows up in Obsidian on every device. What should happen to ${file.name}?`,
+			[
+				{ id: "cancel", label: "Cancel" },
+				{ id: "keep", label: "Keep it" },
+				{ id: "trash", label: "Move it to the trash", cta: true },
+			]
+		);
+		if (!choice || choice === "cancel") return null;
+
+		const text = await this.app.vault.read(file);
+		const parsed = this.parseFile(file, text);
+		// Prefer the language chosen in an open tab (a .txt full of SQL becomes a ```sql note).
+		const linked = this.session.tabs.find((t) => t.filePath === file.path);
+		const language = linked && linked.language !== "plaintext" ? linked.language : parsed.language;
+		const temp = this.createTab({ content: parsed.content, language });
+		const { text: noteText } = this.serialize(temp, target);
+		await this.ensureFolder(target);
+		await this.app.vault.create(target, noteText);
+
+		for (const t of this.session.tabs) {
+			if (t.filePath !== file.path) continue;
+			t.filePath = target;
+			t.title = this.titleForPath(target);
+			t.fenced = this.serialize(t, target).fenced;
+		}
+		if (choice === "trash") await this.app.fileManager.trashFile(file);
+		for (const v of this.views()) {
+			v.renderTabs();
+			v.updateStatus(false);
+			v.files?.scheduleRefresh();
+		}
+		this.requestPersist();
+		new Notice(`Converted to ${target}`);
+		return target;
 	}
 
 	// ───────────────────────────── vault events ─────────────────────────────

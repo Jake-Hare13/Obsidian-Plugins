@@ -1,5 +1,6 @@
 import { Notice, Platform, TFile, TFolder, normalizePath, setIcon } from "obsidian";
 import { OPEN_TARGETS } from "./open-router";
+import { detectAllExtensions, enableDetectAllExtensions, nonMarkdownProblems, openSettingsTab, syncState } from "./compat";
 import type NotepadSidebarPlugin from "./main";
 import type { NotepadView } from "./view";
 import { OPENABLE_EXTENSIONS, getLanguage, languageFromExtension } from "./languages";
@@ -45,6 +46,7 @@ export class FilesPanel {
 	el: HTMLElement;
 	private listEl: HTMLElement;
 	private summaryEl: HTMLElement;
+	private bannerEl: HTMLElement;
 	private titleEl: HTMLElement;
 	private sortBtn: HTMLElement;
 	private scopeBtns: Record<Scope, HTMLElement>;
@@ -90,6 +92,7 @@ export class FilesPanel {
 		this.sortBtn.addEventListener("click", (e) => this.showSortMenu(e));
 
 		this.summaryEl = this.el.createDiv({ cls: "np-files-summary" });
+		this.bannerEl = this.el.createDiv({ cls: "np-files-banner" });
 		this.listEl = this.el.createDiv({ cls: "np-files-list" });
 	}
 
@@ -177,6 +180,7 @@ export class FilesPanel {
 			`${all.length} file${all.length === 1 ? "" : "s"} · ${formatSize(total)}${openCount ? ` · ${openCount} open in tabs` : ""}`
 		);
 
+		this.renderBanner(all);
 		this.listEl.empty();
 		if (!all.length) {
 			const empty = this.listEl.createDiv({ cls: "np-files-empty" });
@@ -196,6 +200,38 @@ export class FilesPanel {
 		for (const f of shown) this.renderRow(f, openPaths.has(f.path));
 		if (all.length > shown.length)
 			this.listEl.createDiv({ cls: "np-files-more", text: `${all.length - shown.length} more — use the filter to narrow down.` });
+	}
+
+	/** Explain (and offer fixes) when some listed files won't show or sync on other devices. */
+	private renderBanner(files: TFile[]) {
+		const el = this.bannerEl;
+		el.empty();
+		const app = this.plugin.app;
+		const nonMd = files.filter((f) => f.extension.toLowerCase() !== "md");
+		const problems = this.plugin.settings.showFormatTips && nonMd.length ? nonMarkdownProblems(app) : [];
+		el.toggleClass("is-visible", problems.length > 0);
+		if (!problems.length) return;
+		setIcon(el.createSpan({ cls: "np-files-banner-icon" }), "info");
+		const body = el.createDiv();
+		body.createDiv({
+			text: `${nonMd.length} file${nonMd.length === 1 ? " isn't a" : "s aren't"} Markdown note${nonMd.length === 1 ? "" : "s"}, so ${nonMd.length === 1 ? "it's" : "they're"} ${problems.join(" and ")}.`,
+		});
+		const actions = body.createDiv({ cls: "np-files-banner-actions" });
+		const link = (text: string, run: () => void) => {
+			const a = actions.createEl("a", { text, href: "#" });
+			a.addEventListener("click", (e) => {
+				e.preventDefault();
+				run();
+			});
+		};
+		if (detectAllExtensions(app) === false)
+			link("Show in file explorer", () => {
+				if (!enableDetectAllExtensions(app)) openSettingsTab(app, "file");
+				this.render();
+			});
+		const sync = syncState(app);
+		if (sync === "other-off" || sync === "unknown") link("Sync settings", () => openSettingsTab(app, "sync"));
+		actions.createSpan({ cls: "np-files-banner-tip", text: "Or right-click a file → Convert to note" });
 	}
 
 	private renderRow(f: TFile, isOpen: boolean) {
@@ -281,6 +317,8 @@ export class FilesPanel {
 			m.addItem((i) => i.setTitle(`Open with ${OPEN_TARGETS[target]}`).setIcon("external-link").onClick(() => this.plugin.router.open(f)));
 		else if (Platform.isDesktopApp)
 			m.addItem((i) => i.setTitle("Open in default app").setIcon("external-link").onClick(() => this.plugin.router.open(f, "system")));
+		if (f.extension.toLowerCase() !== "md")
+			m.addItem((i) => i.setTitle("Convert to Obsidian note (.md)").setIcon("file-text").onClick(() => this.plugin.convertToNote(f)));
 		m.addSeparator();
 		m.addItem((i) =>
 			i.setTitle("Copy reference").setIcon("link").onClick(async () => {
