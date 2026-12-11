@@ -1,0 +1,55 @@
+name: Release Notepad Sidebar
+
+on:
+  push:
+    tags:
+      - "notepad-sidebar-*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: notepad-sidebar
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: notepad-sidebar/package-lock.json
+
+      - name: Install
+        run: npm ci
+
+      - name: Check the tag matches manifest.json
+        run: |
+          TAG_VERSION="${GITHUB_REF_NAME#notepad-sidebar-}"
+          MANIFEST_VERSION=$(node -p "require('./manifest.json').version")
+          if [ "$TAG_VERSION" != "$MANIFEST_VERSION" ]; then
+            echo "::error::Tag version $TAG_VERSION doesn't match manifest.json version $MANIFEST_VERSION"
+            exit 1
+          fi
+          echo "VERSION=$MANIFEST_VERSION" >> "$GITHUB_ENV"
+
+      - name: Build
+        run: npm run build
+
+      - name: Package
+        run: |
+          mkdir -p dist/notepad-sidebar
+          cp main.js manifest.json styles.css dist/notepad-sidebar/
+          (cd dist && zip -r "notepad-sidebar-${VERSION}.zip" notepad-sidebar)
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" \
+            main.js manifest.json styles.css "dist/notepad-sidebar-${VERSION}.zip" \
+            --title "Notepad Sidebar ${VERSION}" \
+            --generate-notes

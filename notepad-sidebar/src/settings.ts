@@ -1,0 +1,293 @@
+import { App, Platform, PluginSettingTab, Setting } from "obsidian";
+import { EXTERNAL_TARGETS, OPEN_TARGETS, OpenTarget } from "./open-router";
+import type NotepadSidebarPlugin from "./main";
+import { LANGUAGES } from "./languages";
+
+export type ColorScheme = "obsidian" | "npp-classic" | "monokai" | "solarized-dark" | "solarized-light" | "high-contrast";
+export type SaveFormat = "markdown" | "native";
+
+export interface NotepadSettings {
+	// Appearance
+	colorScheme: ColorScheme;
+	fontFamily: string;
+	fontSize: number;
+	lineHeight: number;
+	// Editor
+	showLineNumbers: boolean;
+	wordWrap: boolean;
+	tabSize: number;
+	indentWithTabs: boolean;
+	highlightActiveLine: boolean;
+	bracketMatching: boolean;
+	autoCloseBrackets: boolean;
+	showFoldGutter: boolean;
+	showWhitespace: boolean;
+	defaultLanguage: string;
+	// Saving
+	notesFolder: string;
+	saveFormat: SaveFormat;
+	autoSaveLinked: boolean;
+	confirmCloseUnsaved: boolean;
+	newTabPrefix: string;
+	showStatusBar: boolean;
+	// Opening files
+	openTarget: OpenTarget;
+	customOpenCommand: string;
+	openTextFiles: boolean;
+	openNotesFolderNotes: boolean;
+}
+
+export const DEFAULT_SETTINGS: NotepadSettings = {
+	colorScheme: "obsidian",
+	fontFamily: "",
+	fontSize: 14,
+	lineHeight: 1.5,
+	showLineNumbers: true,
+	wordWrap: false,
+	tabSize: 4,
+	indentWithTabs: false,
+	highlightActiveLine: true,
+	bracketMatching: true,
+	autoCloseBrackets: true,
+	showFoldGutter: true,
+	showWhitespace: false,
+	defaultLanguage: "plaintext",
+	notesFolder: "Notepad",
+	saveFormat: "markdown",
+	autoSaveLinked: false,
+	confirmCloseUnsaved: true,
+	newTabPrefix: "new",
+	showStatusBar: true,
+	openTarget: "sidebar",
+	customOpenCommand: "",
+	openTextFiles: true,
+	openNotesFolderNotes: true,
+};
+
+export const COLOR_SCHEMES: Record<ColorScheme, string> = {
+	obsidian: "Follow Obsidian theme",
+	"npp-classic": "Notepad++ classic (light)",
+	monokai: "Monokai (dark)",
+	"solarized-dark": "Solarized dark",
+	"solarized-light": "Solarized light",
+	"high-contrast": "High contrast (dark)",
+};
+
+export class NotepadSettingTab extends PluginSettingTab {
+	private pendingFolder = "";
+
+	constructor(app: App, private plugin: NotepadSidebarPlugin) {
+		super(app, plugin);
+	}
+
+	hide(): void {
+		// Settings closed while the folder field still had focus.
+		void this.plugin.changeNotesFolder(this.pendingFolder);
+	}
+
+	display(): void {
+		const { containerEl } = this;
+		const s = this.plugin.settings;
+		const save = async () => {
+			await this.plugin.saveSettings();
+		};
+		containerEl.empty();
+
+		new Setting(containerEl).setName("Appearance").setHeading();
+
+		new Setting(containerEl)
+			.setName("Color scheme")
+			.setDesc("Syntax colours and editor background. 'Follow Obsidian' uses your current theme's code colours.")
+			.addDropdown((d) => {
+				for (const [k, v] of Object.entries(COLOR_SCHEMES)) d.addOption(k, v);
+				d.setValue(s.colorScheme).onChange(async (v) => {
+					s.colorScheme = v as ColorScheme;
+					await save();
+				});
+			});
+
+		new Setting(containerEl)
+			.setName("Font family")
+			.setDesc("Any CSS font list, e.g. 'JetBrains Mono, Consolas, monospace'. Leave empty to use Obsidian's monospace font.")
+			.addText((txt) =>
+				txt.setPlaceholder("Obsidian monospace font").setValue(s.fontFamily).onChange(async (v) => {
+					s.fontFamily = v.trim();
+					await save();
+				})
+			);
+
+		new Setting(containerEl)
+			.setName("Font size")
+			.setDesc("In pixels.")
+			.addSlider((sl) =>
+				sl.setLimits(9, 28, 1).setValue(s.fontSize).setDynamicTooltip().onChange(async (v) => {
+					s.fontSize = v;
+					await save();
+				})
+			);
+
+		new Setting(containerEl)
+			.setName("Line height")
+			.addSlider((sl) =>
+				sl.setLimits(1.0, 2.2, 0.1).setValue(s.lineHeight).setDynamicTooltip().onChange(async (v) => {
+					s.lineHeight = Math.round(v * 10) / 10;
+					await save();
+				})
+			);
+
+		new Setting(containerEl).setName("Editor").setHeading();
+
+		const toggle = (name: string, desc: string, key: keyof NotepadSettings) =>
+			new Setting(containerEl)
+				.setName(name)
+				.setDesc(desc)
+				.addToggle((tg) =>
+					tg.setValue(s[key] as boolean).onChange(async (v) => {
+						(s[key] as boolean) = v;
+						await save();
+					})
+				);
+
+		toggle("Line numbers", "Show the line-number gutter.", "showLineNumbers");
+		toggle("Word wrap", "Wrap long lines instead of scrolling horizontally.", "wordWrap");
+		toggle("Highlight current line", "", "highlightActiveLine");
+		toggle("Bracket matching", "Highlight the matching bracket under the cursor.", "bracketMatching");
+		toggle("Auto-close brackets and quotes", "", "autoCloseBrackets");
+		toggle("Fold gutter", "Show fold arrows for indented blocks.", "showFoldGutter");
+		toggle("Show whitespace", "Render spaces and tabs as faint dots and arrows.", "showWhitespace");
+
+		new Setting(containerEl)
+			.setName("Tab size")
+			.addDropdown((d) => {
+				for (const n of [2, 3, 4, 8]) d.addOption(String(n), String(n));
+				d.setValue(String(s.tabSize)).onChange(async (v) => {
+					s.tabSize = parseInt(v, 10);
+					await save();
+				});
+			});
+
+		toggle("Indent with tabs", "Insert a tab character instead of spaces when indenting.", "indentWithTabs");
+
+		new Setting(containerEl)
+			.setName("Default language")
+			.setDesc("Syntax used for new tabs.")
+			.addDropdown((d) => {
+				for (const l of LANGUAGES) d.addOption(l.id, l.name);
+				d.setValue(s.defaultLanguage).onChange(async (v) => {
+					s.defaultLanguage = v;
+					await save();
+				});
+			});
+
+		toggle("Status bar", "Show cursor position, counts and language picker under the editor.", "showStatusBar");
+
+		new Setting(containerEl).setName("Opening files").setHeading();
+
+		new Setting(containerEl)
+			.setName("Open files with")
+			.setDesc(
+				"Where files open when you click them in Obsidian's file explorer or the notes directory. " +
+					"Ctrl/Cmd-click in the file explorer always opens a file the usual Obsidian way."
+			)
+			.addDropdown((d) => {
+				for (const [k, v] of Object.entries(OPEN_TARGETS)) {
+					if (!Platform.isDesktopApp && EXTERNAL_TARGETS.includes(k as OpenTarget)) continue;
+					if (k === "notepadpp" && Platform.isMacOS) continue;
+					d.addOption(k, v);
+				}
+				d.setValue(s.openTarget).onChange(async (v) => {
+					s.openTarget = v as OpenTarget;
+					await save();
+					this.display();
+				});
+			});
+
+		if (s.openTarget === "custom") {
+			new Setting(containerEl)
+				.setName("Custom command")
+				.setDesc("Command that opens a file. {file} is replaced with the file's full path.")
+				.addText((txt) => {
+					txt.inputEl.addClass("np-wide-input");
+					txt
+						.setPlaceholder(Platform.isWin ? '"C:\\Program Files\\Editor\\editor.exe" "{file}"' : 'open -a "Typora" "{file}"')
+						.setValue(s.customOpenCommand)
+						.onChange(async (v) => {
+							s.customOpenCommand = v;
+							await save();
+						});
+				});
+		}
+
+		if (s.openTarget !== "obsidian") {
+			toggle(
+				"Text and code files",
+				"Files like .txt, .log, .sh, .json and .sql anywhere in the vault. Obsidian normally hands these to your system's default app.",
+				"openTextFiles"
+			);
+			toggle(
+				"Notes in the notes folder",
+				"Markdown notes inside your notes folder. Notes elsewhere in the vault still open in Obsidian as usual.",
+				"openNotesFolderNotes"
+			);
+		}
+
+		new Setting(containerEl).setName("Tabs & saving").setHeading();
+
+		new Setting(containerEl)
+			.setName("Notes folder")
+			.setDesc(
+				"Vault folder where notepad tabs are saved. Changing it renames the existing folder in your vault and updates links to the notes inside. " +
+					"If a folder with the new name already exists, new saves go there instead and the old folder is left alone."
+			)
+			.addText((txt) => {
+				this.pendingFolder = s.notesFolder;
+				txt.setPlaceholder("Notepad").setValue(s.notesFolder).onChange((v) => (this.pendingFolder = v));
+				const commit = async () => {
+					const final = await this.plugin.changeNotesFolder(this.pendingFolder);
+					this.pendingFolder = final;
+					if (txt.getValue() !== final) txt.setValue(final);
+				};
+				txt.inputEl.addEventListener("blur", commit);
+				txt.inputEl.addEventListener("keydown", (e) => {
+					if (e.key === "Enter") {
+						e.preventDefault();
+						txt.inputEl.blur();
+					}
+				});
+			});
+
+		new Setting(containerEl)
+			.setName("Save format")
+			.setDesc(
+				"Markdown: saves as .md notes (code is wrapped in a fenced block so Obsidian renders it). " +
+					"Native: saves with the language's own extension (.py, .sh, .json…)."
+			)
+			.addDropdown((d) =>
+				d
+					.addOption("markdown", "Markdown note (.md)")
+					.addOption("native", "Native extension")
+					.setValue(s.saveFormat)
+					.onChange(async (v) => {
+						s.saveFormat = v as SaveFormat;
+						await save();
+					})
+			);
+
+		toggle(
+			"Auto-save linked files",
+			"Once a tab has been saved to a file, keep writing changes to it automatically. Unsaved tabs always persist between sessions either way.",
+			"autoSaveLinked"
+		);
+		toggle("Confirm before closing unsaved tabs", "", "confirmCloseUnsaved");
+
+		new Setting(containerEl)
+			.setName("New tab name")
+			.setDesc("Prefix for new tabs, numbered like Notepad++ (new 1, new 2…).")
+			.addText((txt) =>
+				txt.setValue(s.newTabPrefix).onChange(async (v) => {
+					s.newTabPrefix = v.trim() || "new";
+					await save();
+				})
+			);
+	}
+}
