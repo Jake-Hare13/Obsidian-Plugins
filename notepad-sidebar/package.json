@@ -1,0 +1,28 @@
+{
+  "name": "notepad-sidebar",
+  "version": "1.2.0",
+  "description": "Notepad++-style sidebar scratchpad for Obsidian",
+  "main": "main.js",
+  "scripts": {
+    "dev": "node esbuild.config.mjs",
+    "build": "tsc --noEmit && node esbuild.config.mjs production",
+    "version": "node -e \"const f=require('fs');const v=require('./package.json').version;const m=JSON.parse(f.readFileSync('manifest.json'));m.version=v;f.writeFileSync('manifest.json',JSON.stringify(m,null,'\\t')+'\\n');const vs=JSON.parse(f.readFileSync('versions.json'));vs[v]=m.minAppVersion;f.writeFileSync('versions.json',JSON.stringify(vs,null,'\\t')+'\\n')\" && git add manifest.json versions.json"
+  },
+  "author": "",
+  "license": "UNLICENSED",
+  "devDependencies": {
+    "@codemirror/autocomplete": "^6.20.4",
+    "@codemirror/commands": "^6.11.2",
+    "@codemirror/language": "^6.13.1",
+    "@codemirror/legacy-modes": "^6.5.5",
+    "@codemirror/search": "^6.7.3",
+    "@codemirror/state": "^6.7.6",
+    "@codemirror/view": "^6.43.13",
+    "@lezer/highlight": "^1.2.5",
+    "builtin-modules": "^5.5.0",
+    "esbuild": "^0.28.2",
+    "obsidian": "^1.16.0",
+    "typescript": "^7.0.2"
+  },
+  "private": true
+}
